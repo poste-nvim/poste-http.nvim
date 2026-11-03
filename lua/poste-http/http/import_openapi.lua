@@ -60,11 +60,15 @@ local function parse_operation(path, method, operation, spec, server_url)
   local all_params = {}
   for _, p in ipairs(api_params) do table.insert(all_params, p) end
   for _, p in ipairs(path_params) do
-    local found = false
-    for _, ap in ipairs(all_params) do
-      if ap.name == p.name and ap["in"] == p["in"] then found = true break end
+    -- Scalar entries (a hand-edited "parameters": [42]) reach both loops:
+    -- collect_parameters guards them, this dedup must too.
+    if type(p) == "table" then
+      local found = false
+      for _, ap in ipairs(all_params) do
+        if type(ap) == "table" and ap.name == p.name and ap["in"] == p["in"] then found = true break end
+      end
+      if not found then table.insert(all_params, p) end
     end
-    if not found then table.insert(all_params, p) end
   end
 
   local hdrs, qs, vars, _, prompts = import_parser.collect_parameters(all_params, {}, spec)

@@ -24,7 +24,8 @@ local function parse_operation(spec, path, method, operation)
         local def = security_defs[sec_name]
         if type(def) == "table" then
           if def.type == "apiKey" and def["in"] == "header" then
-            table.insert(headers, { key = def.name or "X-API-Key", value = "{{api_key}}" })
+            local header_name = type(def.name) == "string" and def.name or "X-API-Key"
+            table.insert(headers, { key = header_name, value = "{{api_key}}" })
           elseif def.type == "basic" then
             table.insert(headers, { key = "Authorization", value = "Basic {{credentials}}" })
           end
@@ -60,10 +61,13 @@ local function parse_operation(spec, path, method, operation)
     url = url .. "?" .. table.concat(query_parts, "&")
   end
 
-  if (method:lower() == "post" or method:lower() == "put" or method:lower() == "patch") and operation.parameters then
+  if method:lower() == "post" or method:lower() == "put" or method:lower() == "patch" then
     local body_param = nil
-    for _, p in ipairs(operation.parameters) do
-      if p["in"] == "body" then
+    -- Reuse the guarded `params` copy: re-reading operation.parameters raw
+    -- let a scalar ("parameters": 42) crash ipairs() and a scalar entry
+    -- crash p["in"] — the same shapes the loop above already guards.
+    for _, p in ipairs(params) do
+      if type(p) == "table" and p["in"] == "body" then
         body_param = p
         break
       end

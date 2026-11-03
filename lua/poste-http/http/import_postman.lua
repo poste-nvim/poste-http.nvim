@@ -138,7 +138,13 @@ local function collect_variables(collection)
     -- A drifted scalar entry carries no key/value pair; skipping it beats
     -- indexing userdata mid-import.
     if type(v) == "table" then
-      vars[v.key or v.name or ""] = v.value or ""
+      -- Only a string key can become an @var line / env key: a drifted
+      -- numeric key poisoned the file-level table.sort below (compare
+      -- across types raised, aborting the whole import).
+      local key = v.key or v.name
+      if type(key) == "string" and key ~= "" then
+        vars[key] = v.value or ""
+      end
     end
   end
   return vars

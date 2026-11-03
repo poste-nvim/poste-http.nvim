@@ -264,3 +264,34 @@ describe("postman import: multi-file formdata parts (2026-10-28 round)", functio
     assert.truthy(text:match("< single%.bin"), "string src still works")
   end)
 end)
+
+describe("postman import: variable key types (2026-11-03 round)", function()
+  it("a non-string variable key is skipped instead of crashing table.sort", function()
+    -- Variable keys come straight from JSON: {"key": "b"} next to
+    -- {"key": 42} built a mixed-type name list and table.sort raised
+    -- "attempt to compare string with number", aborting the whole import.
+    -- Goes through import_spec so the file-level sort really runs.
+    local spec_path = os.tmpname() .. ".json"
+    local out_dir = os.tmpname() .. "-out"
+    os.remove(out_dir)
+    local fd = io.open(spec_path, "w")
+    fd:write(vim.json.encode({
+      info = { name = "Mixed Key Types" },
+      variable = { { key = "b", value = "2" }, { key = 42, value = "x" }, { key = "a", value = "1" } },
+      item = { { name = "Ping", request = { method = "GET", url = "https://h/ping" } } },
+    }))
+    fd:close()
+
+    local result, err = postman.import_spec(spec_path, out_dir)
+    assert.is_truthy(result, "import must survive, got: " .. tostring(err))
+    local fd2 = io.open(out_dir .. "/" .. result.filename, "r")
+    local content = fd2:read("*a")
+    fd2:close()
+    assert.truthy(content:match("@a = 1"), "the string-keyed vars survive, sorted")
+    assert.truthy(content:match("@b = 2"))
+    assert.falsy(content:match("@42"), "the numeric key stays out")
+
+    os.remove(spec_path)
+    vim.fn.delete(out_dir, "rf")
+  end)
+end)

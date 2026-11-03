@@ -19,8 +19,12 @@ function M.generate_http_block(name, method, url, headers, body, prompts)
   table.insert(lines, one_line(method) .. " " .. one_line(url))
   local has_content_type
   for _, h in ipairs(headers or {}) do
-    table.insert(lines, one_line(h.key) .. ": " .. one_line(h.value))
-    if h.key:lower() == "content-type" then
+    -- one_line stringifies any header shape: the h.key:lower() check below
+    -- must never see a raw number/table key (callers guard too, but this is
+    -- a public entry point).
+    local key = one_line(h.key)
+    table.insert(lines, key .. ": " .. one_line(h.value))
+    if key:lower() == "content-type" then
       has_content_type = true
     end
   end
@@ -110,7 +114,14 @@ function M.schema_to_example(schema, spec, depth)
 
   if resolved.type == "string" then
     if type(resolved.enum) == "table" and #resolved.enum > 0 then
-      return resolved.enum[1]
+      -- A drifted enum entry (a table) is not a usable example value: the
+      -- first scalar entry wins, else fall through to the format/default
+      -- handling below instead of emitting a stringified table.
+      for _, e in ipairs(resolved.enum) do
+        if type(e) == "string" or type(e) == "number" or type(e) == "boolean" then
+          return e
+        end
+      end
     end
     if resolved.default ~= nil then return resolved.default end
     if resolved.format == "date" then return "2024-01-01"
@@ -162,47 +173,64 @@ function M.collect_parameters(openapi_params, path_params, spec)
     -- A scalar entry in the parameters array (hand-edited spec) used to
     -- crash on resolved.name; a scalar resolves to nothing useful.
     if type(resolved) == "table" then
-      local name = resolved.name or ""
-      local in_location = resolved["in"] or ""
-      local schema = resolved.schema or resolved
-      local resolved_schema = M.resolve_schema(schema, spec)
-      local example = M.schema_to_example(resolved_schema or schema, spec)
-      local str_example = example_to_string(example)
+      -- A drifted name (number/table) cannot become a header key, query
+      -- part, or {{var}}: the header form reached generate_http_block and
+      -- crashed on h.key:lower(). Skip the whole parameter.
+      local name = type(resolved.name) == "string" and resolved.name ~= "" and resolved.name or nil
+      if name then
+        local in_location = resolved["in"] or ""
+        local schema = resolved.schema or resolved
+        local resolved_schema = M.resolve_schema(schema, spec)
+        local example = M.schema_to_example(resolved_schema or schema, spec)
+        local str_example = example_to_string(example)
 
-      -- Check if parameter has enum values (enum must be a real table:
-      -- `#("abc")` is truthy and table.concat on a string raised)
-      local enum_values = nil
-      if type(resolved_schema) == "table" and type(resolved_schema.items) == "table"
-        and type(resolved_schema.items.enum) == "table" then
-        enum_values = resolved_schema.items.enum
-      elseif type(resolved_schema) == "table" and type(resolved_schema.enum) == "table" then
-        enum_values = resolved_schema.enum
-      end
-
-      if enum_values and #enum_values > 0 then
-        -- Add a prompt with enum values directly as options
-        local options_str = "[" .. table.concat(enum_values, ", ") .. "]"
-        table.insert(prompts, { name = name, options = options_str })
-        -- Use {{varname}} instead of a hardcoded value wherever the
-        -- parameter lands: query params go into the query string, header
-        -- params into a header line. Path params already reference
-        -- {{name}} via the {{param}} URL rewrite, so they need nothing
-        -- here. (Header params with an enum used to emit no header at
-        -- all — the prompt line existed, the request was missing it.)
-        if in_location == "query" then
-          table.insert(query_parts, name .. "={{" .. name .. "}}")
-        elseif in_location == "header" then
-          table.insert(headers, { key = name, value = "{{" .. name .. "}}" })
+        -- Check if parameter has enum values (enum must be a real table:
+        -- `#("abc")` is truthy and table.concat on a string raised)
+        local enum_values = nil
+        if type(resolved_schema) == "table" and type(resolved_schema.items) == "table"
+          and type(resolved_schema.items.enum) == "table" then
+          enum_values = resolved_schema.items.enum
+        elseif type(resolved_schema) == "table" and type(resolved_schema.enum) == "table" then
+          enum_values = resolved_schema.enum
         end
-      else
-        if in_location == "header" then
-          table.insert(headers, { key = name, value = "{{" .. name .. "}}" })
-          table.insert(url_vars, { name = name, value = str_example })
-        elseif in_location == "query" then
-          table.insert(query_parts, name .. "=" .. str_example)
-          table.insert(url_vars, { name = name, value = str_example })
-        elseif in_location == "path" then
-          table.insert(url_vars, { name = name, value = str_example })
+
+        -- table.concat raises on table/nil entries: a drifted enum entry
+        -- ({"enum": [{"a": 1}]}) degrades to the plain (non-prompt) path.
+        local enum_usable = type(enum_values) == "table" and #enum_values > 0
+        if enum_usable then
+          for _, e in ipairs(enum_values) do
+            if type(e) ~= "string" and type(e) ~= "number" then
+              enum_usable = false
+              break
+            end
+          end
+        end
+
+        if enum_usable then
+          -- Add a prompt with enum values directly as options
+          local options_str = "[" .. table.concat(enum_values, ", ") .. "]"
+          table.insert(prompts, { name = name, options = options_str })
+          -- Use {{varname}} instead of a hardcoded value wherever the
+          -- parameter lands: query params go into the query string, header
+          -- params into a header line. Path params already reference
+          -- {{name}} via the {{param}} URL rewrite, so they need nothing
+          -- here. (Header params with an enum used to emit no header at
+          -- all — the prompt line existed, the request was missing it.)
+          if in_location == "query" then
+            table.insert(query_parts, name .. "={{" .. name .. "}}")
+          elseif in_location == "header" then
+            table.insert(headers, { key = name, value = "{{" .. name .. "}}" })
+          end
+        else
+          if in_location == "header" then
+            table.insert(headers, { key = name, value = "{{" .. name .. "}}" })
+            table.insert(url_vars, { name = name, value = str_example })
+          elseif in_location == "query" then
+            table.insert(query_parts, name .. "=" .. str_example)
+            table.insert(url_vars, { name = name, value = str_example })
+          elseif in_location == "path" then
+            table.insert(url_vars, { name = name, value = str_example })
+          end
         end
       end
     end
@@ -233,7 +261,10 @@ function M.extract_auth_header(spec)
             return { key = "Authorization", value = "Basic {{credentials}}" }
           elseif st == "apiKey" then
             if scheme["in"] == "header" then
-              return { key = scheme.name or "X-API-Key", value = "{{api_key}}" }
+              -- A drifted table/number name would land as a "table: 0x…"
+              -- header key; only a string name passes, else the default.
+              local header_name = type(scheme.name) == "string" and scheme.name or nil
+              return { key = header_name or "X-API-Key", value = "{{api_key}}" }
             end
           end
         end

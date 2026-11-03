@@ -444,3 +444,63 @@ describe("hostile spec shapes (2026-10-28 round)", function()
     cleanup(spec_path, blocker)
   end)
 end)
+
+describe("hostile spec shapes (2026-11-03 round)", function()
+  local function cleanup(path, out_dir)
+    pcall(os.remove, path)
+    pcall(vim.fn.delete, out_dir, "rf")
+  end
+
+  it("Swagger survives a scalar or scalar-entry parameters on body methods", function()
+    -- The POST/PUT/PATCH body scan re-read operation.parameters raw while
+    -- the earlier loop used the guarded copy: "parameters": 42 crashed
+    -- ipairs() ("table expected, got number"), a numeric entry crashed
+    -- p["in"] ("attempt to index local 'p' (a number value)").
+    for _, params in ipairs({ 42, { 42 } }) do
+      local spec_path = os.tmpname() .. ".json"
+      local out_dir = os.tmpname() .. "-out"
+      os.remove(out_dir)
+      write_json(spec_path, {
+        swagger = "2.0",
+        info = { title = "Scalar Body Params" },
+        host = "api.example.com",
+        paths = {
+          ["/x"] = {
+            post = { summary = "X", parameters = params, responses = { ["200"] = { description = "ok" } } },
+          },
+        },
+      })
+      local result, err = swagger.import_spec(spec_path, out_dir)
+      assert.is_truthy(result, "import must survive, got: " .. tostring(err))
+      cleanup(spec_path, out_dir)
+    end
+  end)
+
+  it("OpenAPI survives a scalar path-level parameters entry", function()
+    -- The path-vs-operation dedup compared ap.name/p.name without a type
+    -- guard; a numeric path-level parameter crashed the merge loop
+    -- ("attempt to index local 'p' (a number value)").
+    local spec_path = os.tmpname() .. ".json"
+    local out_dir = os.tmpname() .. "-out"
+    os.remove(out_dir)
+    write_json(spec_path, {
+      openapi = "3.0.0",
+      info = { title = "Scalar Path Params" },
+      paths = {
+        ["/a"] = {
+          parameters = { 42 },
+          get = {
+            summary = "A",
+            parameters = { { ["in"] = "query", name = "q", type = "string" } },
+            responses = { ["200"] = { description = "ok" } },
+          },
+        },
+      },
+    })
+    local result, err = openapi.import_spec(spec_path, out_dir)
+    assert.is_truthy(result, err)
+    local content = read_file(out_dir .. "/" .. result.filename)
+    assert.truthy(content:match("q=string"), "the named query param must survive")
+    cleanup(spec_path, out_dir)
+  end)
+end)

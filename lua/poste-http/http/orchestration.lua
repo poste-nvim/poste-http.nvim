@@ -191,11 +191,16 @@ function M.run_script(code, opts, on_complete)
       -- pcall: state._busy stays true until on_complete fires, so a raise in
       -- the import/resolve chain must be routed into finish() instead of
       -- wedging every later request behind "Request already in progress".
-      local ok_call, call_err = pcall(import.execute_request_reference, yielded.target, yielded.args, { buf = opts.buf }, function(ok2, response, name)
+      local ok_call, call_err = pcall(import.execute_request_reference, yielded.target, yielded.args, { buf = opts.buf }, function(ok2, response, name, err)
         if ok2 and response then
           drive({ name = name, response = response })
         else
-          drive({ error = response and response.error or ("Request '%s' failed"):format(tostring(yielded.target)) })
+          -- err carries the real cause ("Cannot read import '…'", "Import
+          -- prompt cancelled for '…'"); the generic message stays as the
+          -- fallback when the failure produced no reason.
+          drive({ error = err
+            or response and response.error
+            or ("Request '%s' failed"):format(tostring(yielded.target)) })
         end
       end)
       if not ok_call then
