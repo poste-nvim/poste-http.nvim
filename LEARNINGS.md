@@ -617,3 +617,60 @@ lesson itself, so cite the source file that holds the fix, not the archive.
   or table-constructor caller eats it, so "it works today" is not evidence
   the contract is right. See `vars.lua`, `form_data.lua`, `copy.lua`,
   `import_postman.lua`, `format_file.lua`, `format/util.lua`.
+
+- 2026-11-03: a blacklist of value-taking curl flags must be regenerated
+  from the INSTALLED curl, not curated by hand — five real flags
+  (`--netrc-file`, `--proxy-header`, `--connect-to`, `--output-dir`,
+  `--parallel-max`) were missing and their values won the first-bare-arg
+  URL scan (`curl --netrc-file /tmp/netrc …` imported url="/tmp/netrc").
+  The authoritative source is `curl --help all`: every long flag printed
+  with a `<placeholder>` (or `[...]`) takes a value. The regeneration
+  command now lives next to the table in `curl.lua`; cross-check it with:
+  `curl --help all | grep -oE -- '--[a-z0-9.-]+ [<[]' | sort -u`. Note the
+  inverse heuristic ("unknown `--flag` consumes its value") is NOT safer:
+  `curl --verbose localhost:3000` would eat the scheme-less URL.
+  See `lua/poste-http/http/curl.lua` (`ignored_value_long`),
+  `tests/http/curl_spec.lua`.
+
+- 2026-11-03: a "skip the preamble" line scan must treat the NEXT block's
+  `###` separator as a boundary. `import.apply_variable_overrides` matched
+  comments with `^[%#%-]`, which `### Login` also satisfies — a vars-only
+  block (no request line, a real `.http` idiom) scanned past the marker and
+  injected its overrides into the FOLLOWING request, hijacking its own
+  variables. Same scan stopped at the first heredoc BODY line (`{`), so a
+  `@payload = >>> … <<<` variable got the override injected mid-value.
+  Boundaries are structural (`^###`), skippable is content (`#`, `##`,
+  `-`, `@`, `>>>` bodies). See `lua/poste-http/http/import_exec.lua`,
+  `tests/http/import_spec.lua` ("apply_variable_overrides block
+  boundaries").
+
+- 2026-11-03: one global generation counter invalidates the WRONG spinners.
+  `indicators.lua` bumped a single `spinner_gen` in `stop_timer`, so
+  stopping spinner A froze the animation of unrelated spinner B (its
+  scheduled callback compared against the global and returned early). The
+  liveness rule a scheduled repaint callback needs is "am I still the
+  registered entry for this line": an identity check
+  (`spinners[buf][line_0] == entry`) kills exactly the stopped/replaced
+  spinner's frames and nothing else — no counter to bump at all.
+  See `lua/poste-http/indicators.lua`.
+
+- 2026-11-03: splitting a module re-levels the test mock seam. Tests stub
+  `describe`/`curl_exec` by writing `package.loaded[...] = mock` BEFORE
+  re-requiring `import` — after the import→import_exec split, a stale
+  `package.loaded["poste-http.http.import_exec"]` (loaded once, never
+  nil'd) kept the REAL describe bound, and the mock silently stopped
+  applying (two specs failed). Whenever a test nils `import` to reload it,
+  it must nil every module in the import* family that binds mocked leaves.
+  See `tests/http/import_spec.lua`, `tests/http/orchestration_integration_spec.lua`.
+
+- 2026-11-03: recorded, not fixed — `execute_all_requests` re-parses per
+  request. Measured 2026-11-03 (macOS arm64): `apply_variable_overrides`
+  alone re-splits the full file per request — R=200 × 5800 lines ≈ 43 ms,
+  and the batch path pays 2–3 more full splits per request
+  (`find_block_end` on the resolved copy, `describe_content`,
+  pre-script extraction), so ~0.1–0.2 s of parse overhead spread across a
+  200-request batch, amortized between real network round trips. The
+  original-content `find_block_end` now reuses one precomputed split
+  (`import_exec.find_block_end_in_lines`); the rest stays until a real
+  batch feels slow — splitting the remaining sites costs clarity for
+  sub-100 ms.
