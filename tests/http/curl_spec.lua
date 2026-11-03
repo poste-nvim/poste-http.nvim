@@ -655,3 +655,46 @@ describe("curl.parse_curl proxy/network value flags (2026-10-28 round)", functio
     assert.equals("https://api.example.com/x", parsed.url)
   end)
 end)
+
+describe("curl.parse_curl value-flag blacklist (2026-11-03 round)", function()
+  it("unlisted value-taking long flags do not leak their value as the URL", function()
+    -- Generated against `curl --help all` (8.7.1): every long flag printed
+    -- with a <placeholder> must consume the next argv, or --netrc-file's
+    -- path / --connect-to's mapping won the first-bare-arg URL scan
+    -- (url="/tmp/netrc", url="a.com:443:b.com:443", …).
+    local cases = {
+      { "curl --netrc-file /tmp/netrc https://api.example.com/data", "https://api.example.com/data" },
+      { "curl --proxy-header 'X: y' https://api.example.com", "https://api.example.com" },
+      { "curl --connect-to a.com:443:b.com:443 https://a.com/x", "https://a.com/x" },
+      { "curl --output-dir /tmp/out https://api.example.com/f", "https://api.example.com/f" },
+      { "curl --parallel-max 8 https://api.example.com/f", "https://api.example.com/f" },
+      { "curl --data-ascii 'a=1' https://api.example.com/f", "https://api.example.com/f" },
+      { "curl --max-redirs 3 https://api.example.com/f", "https://api.example.com/f" },
+    }
+    for _, case in ipairs(cases) do
+      local parsed = curl.parse_curl(case[1])
+      assert.is_not_nil(parsed, case[1] .. " must parse")
+      assert.are_equal(case[2], parsed.url, case[1])
+    end
+  end)
+
+  it("boolean long flags stay boolean before a scheme-less URL", function()
+    -- The blacklist must not grow so wide it eats URL-adjacent booleans:
+    -- --compressed/--silent/--show-error take no value; the bare URL after
+    -- them is still the first bare argument.
+    local parsed = curl.parse_curl("curl --compressed --silent --show-error localhost:3000/api")
+    assert.is_not_nil(parsed)
+    assert.are_equal("localhost:3000/api", parsed.url)
+    assert.are_equal("GET", parsed.method)
+  end)
+
+  it("a large -d body parses byte-exactly (segment tokenizer, not per-char concat)", function()
+    -- 200KB of body text used to cost ~0.6s of quadratic string concat
+    -- (measured 2026-11-03, macOS arm64). Functional contract: every byte
+    -- arrives intact through the quoting state machine.
+    local chunk = string.rep("abcdefgh01234567", 12800) -- 204800 bytes
+    local parsed = curl.parse_curl("curl https://api.example.com -d \"" .. chunk .. "\"")
+    assert.is_not_nil(parsed)
+    assert.are_equal(chunk, parsed.body)
+  end)
+end)

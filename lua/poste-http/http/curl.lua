@@ -166,16 +166,27 @@ local function parse_curl(cmd)
   local headers = {}
   local body = nil
 
-  -- Parse arguments
+  -- Parse arguments. Each argv accumulates into `current_parts` (one segment
+  -- per appended chunk) and joins once per argument: per-char `current =
+  -- current .. char` concatenation is quadratic and a 200KB `-d` paste cost
+  -- ~0.6s on the main loop (measured 2026-11-03, macOS arm64).
   local args = {}
-  local current = ""
-  local in_quotes = false
-  local quote_char = nil
+  local current_parts = {}
   -- True once the current argument contained a quoted segment: an arg of
   -- two lone quotes (`-d ''`) must arrive as an EMPTY argv, or the next
   -- token is eaten as the flag's value and the import fails with "No URL".
   local current_quoted = false
+  local in_quotes = false
+  local quote_char = nil
   local i = 1
+
+  local function flush_arg()
+    if #current_parts > 0 or current_quoted then
+      table.insert(args, table.concat(current_parts))
+    end
+    current_parts = {}
+    current_quoted = false
+  end
 
   while i <= #cmd do
     local char = cmd:sub(i, i)
@@ -188,13 +199,9 @@ local function parse_curl(cmd)
       elseif char == ' ' or char == '\t' or char == '\n' or char == '\r' then
         -- Newlines separate argvs like the shell does (outside quotes); a
         -- hard-wrapped paste used to glue both lines into ONE url arg.
-        if #current > 0 or current_quoted then
-          table.insert(args, current)
-          current = ""
-          current_quoted = false
-        end
+        flush_arg()
       else
-        current = current .. char
+        table.insert(current_parts, char)
       end
     elseif char == quote_char then
       in_quotes = false
@@ -206,21 +213,19 @@ local function parse_curl(cmd)
       -- the shell, so the escape pass only runs for `"..."`
       local nxt = cmd:sub(i + 1, i + 1)
       if nxt == quote_char or nxt == "\\" then
-        current = current .. nxt
+        table.insert(current_parts, nxt)
         i = i + 1
       else
-        current = current .. char
+        table.insert(current_parts, char)
       end
     else
-      current = current .. char
+      table.insert(current_parts, char)
     end
 
     i = i + 1
   end
 
-  if #current > 0 or current_quoted then
-    table.insert(args, current)
-  end
+  flush_arg()
 
   -- Process arguments
   -- Every --data-* piece feeds one ordered list joined with `&`, exactly as
@@ -295,40 +300,66 @@ local function parse_curl(cmd)
     U = true, z = true,
     H = true, X = true, d = true, F = true, u = true,
   }
-  -- Same for long flags, matched in both `--flag value` and `--flag=value`
-  -- shapes (the `=` shapes are handled by prefix below).
+  -- Same for long flags in the `--flag value` shape. The `--flag=value`
+  -- shape needs no entry: an argv containing `=` never reaches the bare-arg
+  -- URL scan (it starts with `-`), so the attached value cannot leak.
+  -- Complete against the INSTALLED curl: every long flag `curl --help all`
+  -- prints with a `<placeholder>` EXCEPT the ones with dedicated branches
+  -- above (-H, -X, -d*, --json, -F*, -u, -A, -e, -b, --oauth2-bearer,
+  -- --url, --request). Regenerate with:
+  --   curl --help all | grep -oE -- '--[a-z0-9.-]+ <' | sort -u
+  -- A missing entry lets the flag's value win the first-bare-arg URL scan
+  -- (`--netrc-file /tmp/netrc …` imported url="/tmp/netrc").
   local ignored_value_long = {
-    ["--output"] = true,
-    ["--proxy"] = true,
-    ["--max-time"] = true, ["--connect-timeout"] = true, ["--retry"] = true,
-    ["--retry-delay"] = true, ["--dump-header"] = true, ["--cacert"] = true,
-    ["--capath"] = true, ["--cert"] = true, ["--key"] = true,
-    ["--resolve"] = true, ["--unix-socket"] = true, ["--config"] = true,
+    ["--output"] = true, ["--output-dir"] = true,
+    ["--proxy"] = true, ["--proxy1.0"] = true, ["--noproxy"] = true, ["--preproxy"] = true,
+    ["--max-time"] = true, ["--connect-timeout"] = true, ["--expect100-timeout"] = true,
+    ["--retry"] = true, ["--retry-delay"] = true, ["--retry-max-time"] = true,
+    ["--max-redirs"] = true, ["--max-filesize"] = true, ["--rate"] = true,
+    ["--dump-header"] = true, ["--cacert"] = true, ["--capath"] = true,
+    ["--cert"] = true, ["--cert-type"] = true, ["--key"] = true, ["--key-type"] = true,
+    ["--ciphers"] = true, ["--curves"] = true, ["--tls-max"] = true,
+    ["--tls13-ciphers"] = true, ["--tlsauthtype"] = true,
+    ["--tlspassword"] = true, ["--tlsuser"] = true,
+    ["--resolve"] = true, ["--connect-to"] = true,
+    ["--unix-socket"] = true, ["--abstract-unix-socket"] = true, ["--config"] = true,
     ["--cookie-jar"] = true, ["--proxy-user"] = true, ["--range"] = true,
-    ["--time-cond"] = true, ["--upload-file"] = true, ["--trace"] = true,
-    ["--trace-ascii"] = true, ["--ftp-port"] = true,
-    ["--telnet-option"] = true, ["--proto"] = true,
+    ["--continue-at"] = true, ["--time-cond"] = true, ["--upload-file"] = true,
+    ["--trace"] = true, ["--trace-ascii"] = true, ["--trace-config"] = true,
+    ["--ftp-port"] = true, ["--ftp-account"] = true, ["--ftp-alternative-to-user"] = true,
+    ["--ftp-method"] = true, ["--ftp-ssl-ccc-mode"] = true,
+    ["--telnet-option"] = true, ["--proto"] = true, ["--proto-default"] = true,
     ["--proto-redir"] = true, ["--request-target"] = true,
-    ["--engine"] = true, ["--random-file"] = true, ["--crlfile"] = true,
-    ["--pinnedpubkey"] = true, ["--pubkey"] = true,
-    ["--url-query"] = true,
+    ["--engine"] = true, ["--random-file"] = true, ["--egd-file"] = true,
+    ["--crlfile"] = true, ["--pinnedpubkey"] = true, ["--pubkey"] = true,
+    ["--hostpubmd5"] = true, ["--hostpubsha256"] = true,
+    ["--url-query"] = true, ["--data-ascii"] = true,
+    ["--delegation"] = true, ["--krb"] = true, ["--sasl-authzid"] = true,
+    ["--service-name"] = true, ["--proxy-service-name"] = true,
+    ["--aws-sigv4"] = true,
     -- Proxy/network knobs whose VALUE would otherwise be picked up as the
     -- request URL by the bare-argument scan (`--socks5 127.0.0.1:1080
     -- https://api` imported url=127.0.0.1:1080).
     ["--socks4"] = true, ["--socks4a"] = true,
     ["--socks5"] = true, ["--socks5-hostname"] = true, ["--socks5-gssapi-service"] = true,
-    ["--preproxy"] = true, ["--interface"] = true,
+    ["--interface"] = true, ["--haproxy-clientip"] = true, ["--ipfs-gateway"] = true,
     ["--keepalive-time"] = true, ["--speed-limit"] = true, ["--speed-time"] = true,
-    ["--max-filesize"] = true, ["--limit-rate"] = true,
+    ["--limit-rate"] = true, ["--happy-eyeballs-timeout-ms"] = true, ["--tftp-blksize"] = true,
     ["--dns-servers"] = true, ["--dns-interface"] = true,
     ["--dns-ipv4-addr"] = true, ["--dns-ipv6-addr"] = true,
-    ["--happy-eyeballs-timeout-ms"] = true, ["--tftp-blksize"] = true,
-    ["--retry-max-time"] = true,
-    ["--cert-type"] = true, ["--key-type"] = true,
     ["--proxy-cacert"] = true, ["--proxy-capath"] = true,
-    ["--proxy-cert"] = true, ["--proxy-key"] = true, ["--proxy-crlfile"] = true,
+    ["--proxy-cert"] = true, ["--proxy-cert-type"] = true,
+    ["--proxy-ciphers"] = true, ["--proxy-crlfile"] = true,
+    ["--proxy-header"] = true, ["--proxy-key"] = true, ["--proxy-key-type"] = true,
+    ["--proxy-pass"] = true, ["--proxy-pinnedpubkey"] = true,
+    ["--proxy-tls13-ciphers"] = true,
     ["--proxy-tlsauthtype"] = true, ["--proxy-tlspassword"] = true, ["--proxy-tlsuser"] = true,
     ["--pass"] = true, ["--login-options"] = true, ["--alt-svc"] = true,
+    ["--hsts"] = true, ["--doh-url"] = true, ["--etag-compare"] = true, ["--etag-save"] = true,
+    ["--netrc-file"] = true, ["--parallel-max"] = true, ["--local-port"] = true,
+    ["--create-file-mode"] = true, ["--stderr"] = true, ["--variable"] = true,
+    ["--libcurl"] = true, ["--quote"] = true, ["--mail-auth"] = true,
+    ["--mail-from"] = true, ["--mail-rcpt"] = true, ["--write-out"] = true,
   }
   while idx <= #args do
     local arg = args[idx]
@@ -678,8 +709,9 @@ function M.paste_curl(register)
     return
   end
 
-  -- Parse curl command
-  local parsed, err = parse_curl(content)
+  -- Parse curl command. Dispatch through M.: a test stubbing M.parse_curl
+  -- must affect this path too (guardrails §3.3 — no pre-bound local).
+  local parsed, err = M.parse_curl(content)
   if not parsed then
     notify("Failed to parse curl: " .. err, vim.log.levels.ERROR)
     return
