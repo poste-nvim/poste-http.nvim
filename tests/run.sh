@@ -81,7 +81,7 @@ guardrail_grep "char-level truncation only in ui/text.lua and ui/columns.lua" \
     "ui/text\.lua|ui/columns\.lua"
 guardrail_grep "buffer line writes only via ui/render.set_lines or the §5.1 allowlist" \
     "nvim_buf_set_lines" \
-    "ui/render\.lua|ui/float\.lua|ui/picker\.lua|http/script_snippet\.lua|http/curl\.lua|http/lua_docs\.lua|http/import\.lua|ai/actions\.lua|http/format_file\.lua"
+    "ui/render\.lua|ui/float\.lua|ui/picker\.lua|http/script_snippet\.lua|http/curl\.lua|http/lua_docs\.lua|http/import\.lua|http/import_exec\.lua|ai/actions\.lua|http/format_file\.lua"
 # User messages reach vim.notify only from ui/notify.lua. Scans plugin/ as
 # well as lua/: the two :PosteHttp*Info/Status panels in plugin/poste.lua sat
 # outside the original lua/-only grep and kept calling vim.notify directly

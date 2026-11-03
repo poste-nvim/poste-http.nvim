@@ -161,7 +161,10 @@ that hand-rolled floats used to apply unevenly).
 
 | File | Description |
 |------|-------------|
-| `import.lua` | Import/run across files (`import ./path`, `run #Name`) |
+| `import.lua` | Import/run core: directive parsing, index building, reference resolution (`import ./path`, `run #Name`); re-exports the split modules' surface |
+| `import_common.lua` | Shared import primitives (directive-line parsers, path/file helpers, Lua→HTTP value strings) |
+| `import_exec.lua` | Import execution engine (curl runs, pre/post scripts, batch `run ./file`, `@var` override injection) |
+| `import_lua.lua` | Lua data-import subsystem (`import ./x.lua`, mtime-keyed export cache, keypath resolution) |
 | `import_openapi.lua` | OpenAPI 3.x spec → `.http` files (pure Lua) |
 | `import_swagger.lua` | Swagger 2.0 spec → `.http` files (pure Lua) |
 | `import_postman.lua` | Postman Collection v2.1 → `.http` files (pure Lua) |

@@ -220,6 +220,8 @@ grep -rln "strcharpart|strchars(" lua/
 #   http/curl.lua                insert-at-cursor into the user's file
 #   http/lua_docs.lua            invisible LSP analysis buffer
 #   http/import.lua              invisible import-resolution context buffer
+#   http/import_exec.lua         same scratch buffer, moved with the import
+#                                execution engine (2026-11-03 split)
 #   ai/actions.lua               scratch buffer the user keeps editing
 #   http/format_file.lua         rewrites the user's still-editable .http file
 grep -rn "nvim_buf_set_lines" lua/

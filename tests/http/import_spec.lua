@@ -495,6 +495,7 @@ describe("execute_import_via_curl", function()
 
   before_each(function()
     package.loaded["poste-http.http.import"] = nil
+    package.loaded["poste-http.http.import_exec"] = nil
     package.loaded["poste-http.http.curl_exec"] = nil
     package.loaded["poste-http.http.describe"] = nil
     state.pending_request = nil
@@ -511,6 +512,7 @@ describe("execute_import_via_curl", function()
       package.loaded["poste-http.http.describe"] = nil
     end
     package.loaded["poste-http.http.import"] = nil
+    package.loaded["poste-http.http.import_exec"] = nil
   end)
 
   it("sets state.pending_request with Authorization header before curl execution", function()
@@ -650,6 +652,7 @@ describe("resolve_request_reference", function()
 
   before_each(function()
     package.loaded["poste-http.http.import"] = nil
+    package.loaded["poste-http.http.import_exec"] = nil
     req_file = os.tmpname() .. ".http"
     local f = io.open(req_file, "w")
     f:write("### login\nPOST /login\n\n### get_profile\nGET /profile\n")
@@ -661,6 +664,7 @@ describe("resolve_request_reference", function()
     os.remove(req_file)
     pcall(vim.api.nvim_buf_delete, buf, { force = true })
     package.loaded["poste-http.http.import"] = nil
+    package.loaded["poste-http.http.import_exec"] = nil
   end)
 
   local function set_buffer_content(lines)
@@ -700,6 +704,7 @@ describe("execute_request_reference", function()
 
   before_each(function()
     package.loaded["poste-http.http.import"] = nil
+    package.loaded["poste-http.http.import_exec"] = nil
     import_mod = require("poste-http.http.import")
     orig_resolve = import_mod.resolve_request_reference
     orig_execute = import_mod.execute_run_directive
@@ -709,6 +714,7 @@ describe("execute_request_reference", function()
     import_mod.resolve_request_reference = orig_resolve
     import_mod.execute_run_directive = orig_execute
     package.loaded["poste-http.http.import"] = nil
+    package.loaded["poste-http.http.import_exec"] = nil
   end)
 
   it("stringifies Lua arg values into run variable overrides", function()
@@ -764,6 +770,7 @@ describe("execute_run_directive post-script positioning", function()
 
   before_each(function()
     package.loaded["poste-http.http.import"] = nil
+    package.loaded["poste-http.http.import_exec"] = nil
     package.loaded["poste-http.http.curl_exec"] = nil
     package.loaded["poste-http.http.describe"] = nil
     state.last_script_logs = nil
@@ -846,6 +853,7 @@ describe("execute_run_directive post-script positioning", function()
     end
     package.loaded["poste-http.http.describe"] = nil
     package.loaded["poste-http.http.import"] = nil
+    package.loaded["poste-http.http.import_exec"] = nil
     pcall(vim.api.nvim_buf_delete, buf, { force = true })
     os.remove(req_file)
   end)
@@ -1130,5 +1138,190 @@ describe("bare import name conflicts (2026-10-28 round)", function()
     local r = imp.resolve_reference("Ping", index)
     assert.are_equal("/dir/new.http", r.path)
     assert.are_equal(7, r.line)
+  end)
+end)
+
+describe("apply_variable_overrides block boundaries (2026-11-03 round)", function()
+  it("stops at the next ### marker so vars-only blocks do not leak overrides", function()
+    -- A vars-only block ("### Shared vars" + @var defs, no request line)
+    -- made the preamble scan run past the NEXT block's ### separator: the
+    -- overrides landed inside "Login" and hijacked its own variables.
+    local content = table.concat({
+      "### Shared vars",
+      "@shared = base",
+      "",
+      "### Login",
+      "@token = original",
+      "POST https://h/login",
+      "Authorization: Bearer {{token}}",
+      "",
+    }, "\n")
+    local out = imp.apply_variable_overrides(content, 1, { token = "override" })
+    local lines = vim.split(out, "\n", { plain = true })
+    local marker_at, override_at
+    for i, line in ipairs(lines) do
+      if line == "### Login" then marker_at = i end
+      if line == "@token = override" then override_at = i end
+    end
+    assert.is_truthy(override_at, "the override @var line must exist")
+    assert.is_truthy(marker_at, "the ### Login marker must survive")
+    assert.is_true(override_at < marker_at,
+      "override must not leak past the ### boundary (override at "
+      .. tostring(override_at) .. ", marker at " .. tostring(marker_at) .. ")")
+  end)
+
+  it("still skips hash comment lines inside the block preamble", function()
+    local content = table.concat({
+      "### With comments",
+      "# a comment",
+      "@page = 1",
+      "GET https://h/{{page}}",
+      "",
+    }, "\n")
+    local out = imp.apply_variable_overrides(content, 1, { page = "2" })
+    local lines = vim.split(out, "\n", { plain = true })
+    local request_at, override_at
+    for i, line in ipairs(lines) do
+      if line:match("^GET ") then request_at = i end
+      if line == "@page = 2" then override_at = i end
+    end
+    assert.is_truthy(override_at)
+    assert.is_true(override_at < request_at, "override must sit before the request line")
+  end)
+
+  it("skips a >>> heredoc variable body instead of injecting mid-value", function()
+    -- The preamble scan stopped at the first non-@ line: the heredoc BODY
+    -- (`{`, `"a": 1`) is data, so the override landed between the opener
+    -- and the body, shredding the multi-line variable.
+    local content = table.concat({
+      "### With heredoc",
+      "@payload = >>>",
+      "{",
+      '  "a": 1',
+      "}",
+      "<<<",
+      "POST https://h/submit",
+      "",
+    }, "\n")
+    local out = imp.apply_variable_overrides(content, 1, { token = "t" })
+    local lines = vim.split(out, "\n", { plain = true })
+    local closer_at, override_at, request_at
+    for i, line in ipairs(lines) do
+      if line == "<<<" then closer_at = i end
+      if line == "@token = t" then override_at = i end
+      if line:match("^POST ") then request_at = i end
+    end
+    assert.is_truthy(closer_at, "the heredoc closer must survive intact")
+    assert.is_truthy(override_at)
+    assert.is_true(override_at > closer_at, "override must come after the heredoc body")
+    assert.is_true(override_at < request_at, "override must come before the request line")
+    -- The heredoc body lines stay contiguous.
+    assert.are_equal("{", lines[3])
+    assert.are_equal('  "a": 1', lines[4])
+    assert.are_equal("}", lines[5])
+  end)
+end)
+
+describe("import_parser hostile spec shapes (2026-11-03 round)", function()
+  local parser = require("poste-http.http.import_parser")
+  local spec = { info = { version = 42, title = "API" } }
+
+  it("collect_parameters skips non-string parameter names", function()
+    -- "name": 42 became header key 42 and generate_http_block crashed on
+    -- h.key:lower(); a table name crashed the string concatenations.
+    local headers, query_parts, url_vars, _, prompts = parser.collect_parameters({
+      { ["in"] = "header", name = 42 },
+      { ["in"] = "query", name = { a = 1 } },
+      { ["in"] = "query", name = "q", type = "string" },
+    }, {}, spec)
+    assert.equals(0, #headers)
+    assert.equals(0, #prompts)
+    assert.equals(1, #query_parts)
+    assert.equals("q=string", query_parts[1])
+    assert.equals(1, #url_vars)
+    assert.equals("q", url_vars[1].name)
+  end)
+
+  it("collect_parameters degrades a drifted enum entry to a plain parameter", function()
+    -- table.concat(enum_values) raises on a table entry ("invalid value
+    -- (at index 1)"); the prompt degrades to the plain path, and the
+    -- example skips the unusable table entry to the first scalar value.
+    local headers, query_parts, _, _, prompts = parser.collect_parameters({
+      { name = "opt", ["in"] = "query", schema = { type = "string", enum = { { bad = 1 }, "good" } } },
+    }, {}, spec)
+    assert.equals(0, #headers)
+    assert.equals(0, #prompts)
+    assert.equals(1, #query_parts)
+    assert.equals("opt=good", query_parts[1])
+  end)
+end)
+
+describe("Lua import cache error persistence (2026-11-03 round)", function()
+  it("build_import_index re-reports a cached Lua load error", function()
+    -- The mtime cache stored only exports: the FIRST build reported
+    -- "Cannot load Lua import", every later rebuild (each `#` completion)
+    -- reported success with zero exports.
+    local tmpfile = os.tmpname() .. ".lua"
+    local f = io.open(tmpfile, "w")
+    f:write("this is not valid lua {{{")
+    f:close()
+
+    local imports = { { type = "aliased", path = tmpfile, alias = "bad" } }
+    local first = import_mod.build_import_index(imports, "/tmp")
+    assert.are_equal(1, #first.errors)
+
+    local second = import_mod.build_import_index(imports, "/tmp")
+    assert.are_equal(1, #second.errors, "the cached error must be re-reported on rebuilds")
+    assert.matches("Cannot load Lua import", second.errors[1])
+    os.remove(tmpfile)
+  end)
+end)
+
+describe("execute_run_directive error threading (2026-11-03 round)", function()
+  it("passes the failure reason as the callback's third argument", function()
+    -- The doc promised callback(ok, response, request_name, error), but the
+    -- error only ever arrived on the resolve-failure branch; a SCRIPT's
+    -- client.run failure collapsed to the generic "Request 'x' failed".
+    local resolve_mod = require("poste-http.http.resolve")
+    local orig_resolve = resolve_mod.resolve
+    local orig_notify = vim.notify
+    resolve_mod.resolve = function(_content, _opts, on_complete) on_complete(nil) end
+    vim.notify = function() end -- silence the cancel-path WARN
+
+    local target = os.tmpname() .. ".http"
+    local f = io.open(target, "w")
+    f:write("### GetUser\nGET https://example.com/users\n")
+    f:close()
+
+    local done
+    import_mod.execute_run_directive({
+      action = "execute",
+      path = target,
+      line = 1,
+      request_name = "GetUser",
+    }, function(ok, response, err)
+      done = { ok = ok, response = response, err = err }
+    end)
+
+    vim.notify = orig_notify
+    resolve_mod.resolve = orig_resolve
+    os.remove(target)
+
+    assert.is_false(done.ok)
+    assert.matches("cancelled", tostring(done.err), nil, true)
+  end)
+
+  it("threads a read failure through the callback", function()
+    local done
+    import_mod.execute_run_directive({
+      action = "execute",
+      path = "/nonexistent/poste-http-test/missing.http",
+      line = 1,
+      request_name = "X",
+    }, function(ok, response, err)
+      done = { ok = ok, response = response, err = err }
+    end)
+    assert.is_false(done.ok)
+    assert.matches("Cannot read file", tostring(done.err))
   end)
 end)

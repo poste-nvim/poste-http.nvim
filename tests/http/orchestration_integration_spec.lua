@@ -46,6 +46,7 @@ describe("client.run orchestration (real import pipeline)", function()
 
   before_each(function()
     package.loaded["poste-http.http.import"] = nil
+    package.loaded["poste-http.http.import_exec"] = nil
     package.loaded["poste-http.http.orchestration"] = nil
     package.loaded["poste-http.http.curl_exec"] = nil
     package.loaded["poste-http.http.describe"] = nil
@@ -95,6 +96,7 @@ Content-Type: application/json
     end
     package.loaded["poste-http.http.describe"] = nil
     package.loaded["poste-http.http.import"] = nil
+    package.loaded["poste-http.http.import_exec"] = nil
     package.loaded["poste-http.http.orchestration"] = nil
     os.remove(req_file)
     pcall(vim.api.nvim_buf_delete, buf, { force = true })
