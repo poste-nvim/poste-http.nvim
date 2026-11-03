@@ -167,19 +167,33 @@ end
 
 --- Set indicator based on status and assertions.
 local function set_result_indicator(src_buf, line_0, parsed, assertion_results)
-  local failed = response_mod.is_error(parsed)
+  -- "Render whatever the pipeline produced": a nil parsed is an error state
+  -- (is_error(nil) is true), and without the guard `parsed.latency_ms` would
+  -- crash this scheduled callback.
+  local failed = parsed == nil or response_mod.is_error(parsed)
   local has_failures = assertion_results and assertion_results.failed > 0
+  local latency = parsed and parsed.latency_ms or nil
 
   if has_failures or failed then
-    indicators.set_indicator(src_buf, line_0, "error", parsed.latency_ms, assertion_results)
+    indicators.set_indicator(src_buf, line_0, "error", latency, assertion_results)
   else
-    indicators.set_indicator(src_buf, line_0, "success", parsed.latency_ms, assertion_results)
+    indicators.set_indicator(src_buf, line_0, "success", latency, assertion_results)
   end
 end
 
 --- Add entry to history.
 local function add_to_history(name, response_data, file_path)
   history.add_entry(name, response_data, state.last_assertion_results, state.last_script_logs, file_path)
+end
+
+--- Render a multi-response chain into the response buffer. A render failure
+--- must not take the whole response callback down: the data is already in
+--- state.last_response(s), so log it and let the views show what they can.
+local function prepare_multi_responses_safely(chain)
+  local ok, render_err = pcall(response_buf.prepare_multi_responses, chain)
+  if not ok then
+    state.log("ERROR", "multi-response render failed: " .. tostring(render_err))
+  end
 end
 
 --- Handle the parsed response from curl_exec.
@@ -257,7 +271,7 @@ local function handle_curl_response(response, ctx)
         response_buf.reset_multi_response()
         state.set_responses(chain, #chain)
         request_vars.clear_dep_chain()
-        pcall(response_buf.prepare_multi_responses, chain)
+        prepare_multi_responses_safely(chain)
       else
         response_buf.reset_multi_response()
       end
@@ -275,9 +289,13 @@ local function handle_curl_response(response, ctx)
         local view_name = choose_view_tab(response, assertion_results)
         view.show_view(view_name)
         set_result_indicator(src_buf, req_line - 1, response, assertion_results)
-        local hist_name = (current_req_name or "") ~= "" and current_req_name or ("Request #" .. req_line)
-        add_to_history(hist_name, state.last_response, file)
       end
+      -- History records the success even when the source buffer was wiped
+      -- while the request was in flight: the error path above logs history
+      -- unconditionally, and history is the user's only durable trace of a
+      -- completed request.
+      local hist_name = (current_req_name or "") ~= "" and current_req_name or ("Request #" .. req_line)
+      add_to_history(hist_name, state.last_response, file)
     end)
     if not ok then
       notify("internal error: " .. tostring(err), vim.log.levels.ERROR)
@@ -305,7 +323,7 @@ local function handle_directive_response(success, response, src_buf, indicator_l
         response_buf.reset_multi_response()
         state.set_responses(response, #response)
         state.last_response = response[#response].response
-        pcall(response_buf.prepare_multi_responses, response)
+        prepare_multi_responses_safely(response)
       else
         state.set_response(response)
       end
@@ -378,7 +396,7 @@ local function render_orchestration_result(result, ctx)
     response_buf.reset_multi_response()
     state.set_responses(result.calls, #result.calls)
     state.last_response = result.calls[#result.calls].response
-    pcall(response_buf.prepare_multi_responses, result.calls)
+    prepare_multi_responses_safely(result.calls)
   else
     state.set_response(summary)
   end

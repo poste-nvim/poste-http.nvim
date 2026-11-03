@@ -679,3 +679,72 @@ describe("run.unresolved_var_parts", function()
       run.unresolved_var_parts("https://api.example.com", nil, { { "X-A", nil }, {} })))
   end)
 end)
+
+describe("run success history on wiped buffer (2026-11-03 round)", function()
+  local run, executors, history, view
+  local orig_exec_run, orig_show_view, orig_add_entry
+
+  before_each(function()
+    package.loaded["poste-http.http.run"] = nil
+    run = require("poste-http.http.run")
+    state = require("poste-http.state")
+    executors = require("poste-http.http.executors")
+    history = require("poste-http.http.history")
+    view = require("poste-http.http.view")
+    orig_exec_run = executors.run
+    orig_show_view = view.show_view
+    orig_add_entry = history.add_entry
+  end)
+
+  after_each(function()
+    package.loaded["poste-http.http.run"] = nil
+    state.set_pending_request(nil)
+    executors.run = orig_exec_run
+    view.show_view = orig_show_view
+    history.add_entry = orig_add_entry
+  end)
+
+  it("records history when the source buffer is wiped before the response arrives", function()
+    -- The success path nested add_to_history inside the buffer-validity
+    -- check, while the error path records unconditionally: closing the
+    -- .http buffer during a slow request silently lost the history entry.
+    local src_buf = vim.api.nvim_create_buf(false, true)
+    vim.api.nvim_buf_set_name(src_buf, "wiped_spec.http")
+
+    local response_cb
+    executors.run = function(_req, cb) response_cb = cb end
+    view.show_view = function() end
+    local history_calls = {}
+    history.add_entry = function(name, response)
+      table.insert(history_calls, { name = name, response = response })
+    end
+
+    run.start_curl_exec({
+      file = "",
+      buf_content = "", -- nothing to describe -> the req_block fallback
+      req_line = 1,
+      src_buf = src_buf,
+      block_start = nil,
+      block_end = nil,
+      current_req_name = "Fallback",
+      req_block = {
+        request_line = "GET https://fallback.example.com/ping",
+        headers = {},
+        name = "Fallback",
+        method = "GET",
+        path = "https://fallback.example.com/ping",
+        body = "",
+      },
+    })
+
+    -- The user closes the .http buffer while the request is in flight.
+    vim.api.nvim_buf_delete(src_buf, { force = true })
+    assert.is_not_nil(response_cb, "executor callback must have been captured")
+    response_cb({ status = 200, status_text = "OK", body = "{}", headers = {}, latency_ms = 5 })
+    vim.wait(1000, function() return #history_calls > 0 end)
+
+    assert.are_equal(1, #history_calls,
+      "a completed request must reach history even after the buffer is gone")
+    assert.are_equal("Fallback", history_calls[1].name)
+  end)
+end)
