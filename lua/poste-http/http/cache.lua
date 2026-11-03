@@ -50,7 +50,6 @@ function M.get_buffer_cache(buf)
   local file_imports = {}
   local current_block = nil
   local request_found_in_block = false
-  local body_started = false
   local in_pre_block = false
   local in_post_block = false
 
@@ -89,7 +88,6 @@ function M.get_buffer_cache(buf)
       if block_boundary.is_separator(line) then
         past_first_block = true
         request_found_in_block = false
-        body_started = false
         in_pre_block = false
         in_post_block = false
         start_block(line, i)
@@ -181,7 +179,6 @@ function M.get_buffer_cache(buf)
       if block_boundary.is_separator(line) then
         finalize_block()
         request_found_in_block = false
-        body_started = false
         in_pre_block = false
         in_post_block = false
         start_block(line, i)
@@ -251,9 +248,6 @@ function M.get_buffer_cache(buf)
         if current_block then current_block.has_run = true end
       elseif trimmed == "" then
         t = "empty"
-        if request_found_in_block and not body_started then
-          body_started = true
-        end
       else
         t = "body"
       end
@@ -284,7 +278,8 @@ function M.collect_file_vars(buf)
 end
 
 --- Collect request-level variables (current request block only).
---- Uses block index for O(1) lookup instead of buffer scanning.
+--- Uses the block index (a short scan over pre-parsed blocks) instead of
+--- re-scanning the buffer text line by line.
 function M.collect_request_vars(buf, cursor_line)
   local block = M.get_block_at_line(buf, cursor_line)
   if not block then return {} end
@@ -382,13 +377,18 @@ function M.collect_env_vars()
   local dir = vim.fn.fnamemodify(bufname, ":h")
   local env_file
 
+  -- Same `parent == dir` fixed-point guard as the sibling upward walks
+  -- (util.lua, vars.lua): fnamemodify(".", ":h") returns ".", so a relative
+  -- buffer name would otherwise spin here forever.
   while dir and dir ~= "" and dir ~= "/" do
+    local parent = vim.fn.fnamemodify(dir, ":h")
     local candidate = vim.fs.joinpath(dir, "env.json")
     if vim.fn.filereadable(candidate) == 1 then
       env_file = candidate
       break
     end
-    dir = vim.fn.fnamemodify(dir, ":h")
+    if parent == dir then break end
+    dir = parent
   end
 
   if not env_file then return {} end
@@ -582,9 +582,13 @@ end
 --- Extract the full request block from the buffer at the given line.
 --- Returns { request_line = "GET ...", headers = { { "Key", "Value" }, ... } }.
 function M.extract_request_block(buf, start_line)
+  -- One batched read for the scan range: a per-line nvim_buf_get_lines call
+  -- in the loop is an API round-trip per line, and the back-scan walks to
+  -- line 1 in the worst case.
+  local header_lines = vim.api.nvim_buf_get_lines(buf, 0, start_line, false)
   local header_line = nil
   for i = start_line, 1, -1 do
-    local text = vim.api.nvim_buf_get_lines(buf, i - 1, i, false)[1] or ""
+    local text = header_lines[i] or ""
     if text:match("^%s*###") then
       header_line = i
       break
@@ -597,10 +601,11 @@ function M.extract_request_block(buf, start_line)
   local headers = {}
   local name = ""
 
-  for i = header_line, total do
-    local text = vim.api.nvim_buf_get_lines(buf, i - 1, i, false)[1] or ""
+  local body_lines = vim.api.nvim_buf_get_lines(buf, header_line - 1, total, false)
+  for i, text in ipairs(body_lines) do
+    local line_no = header_line + i - 1
     if text:match("^%s*###") then
-      if i == header_line then
+      if line_no == header_line then
         name = text:match("^%s*###%s+(.*)$") or ""
       else
         break
@@ -635,8 +640,10 @@ function M.find_request_line(buf, start_line)
 
   local in_prescript = false
 
-  for i = block.start_line + 1, block.end_line do
-    local text = vim.api.nvim_buf_get_lines(buf, i - 1, i, false)[1] or ""
+  -- One batched read for the block range instead of one API call per line.
+  local block_lines = vim.api.nvim_buf_get_lines(buf, block.start_line, block.end_line, false)
+  for i, text in ipairs(block_lines) do
+    local line_no = block.start_line + i
     local trimmed = vim.trim(text)
 
     if text:match("^%s*###") then break end
@@ -655,7 +662,7 @@ function M.find_request_line(buf, start_line)
         or trimmed:match("^@%S+%s*[= ]")
         or trimmed:match("^<<")
         or trimmed == "" or block_boundary.is_comment(text)) then
-      return i
+      return line_no
     end
   end
 

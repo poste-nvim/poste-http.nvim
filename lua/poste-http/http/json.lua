@@ -44,9 +44,7 @@ function M.get_key_paths()
     if is_arr then
       local wild = prefix .. "[]"
       table.insert(paths, wild)
-      if #obj > 0 then
-        walk(obj[1], wild)
-      end
+      walk(obj[1], wild)
       for i, v in ipairs(obj) do
         if i > MAX_INDEX_PATHS then break end
         local p = prefix .. "[" .. tostring(i - 1) .. "]"

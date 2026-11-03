@@ -1,7 +1,9 @@
 --- Single entry point for every user-facing notification.
 ---
---- The message itself stays a bare, capitalized sentence — plugin attribution
---- is carried by the title alone (ui/keymaps-style single-owner primitive).
+--- The message itself stays a bare sentence with no prefix — plugin
+--- attribution is carried by the title alone (ui/keymaps-style single-owner
+--- primitive). Sentence capitalization is the caller's job: leading tool
+--- names/placeholders ("jq error", "{{var}}") must survive untouched.
 --- Every message is mirrored into the state.log sink, so what the user saw is
 --- always reconstructible from the log file.
 ---

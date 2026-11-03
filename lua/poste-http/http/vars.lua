@@ -109,46 +109,14 @@ function M.substitute_vars(content, resolver)
   return resolver:substitute(content)
 end
 
+--- The _with_lines variant is the ONE implementation of @var parsing; the
+--- plain shape derives from it. Two hand-maintained copies had already
+--- needed the same lazy-name fix twice — a third divergence was a matter of
+--- time.
 function M.collect_var_defs(lines, start_idx, end_idx)
   local vars = {}
-  end_idx = end_idx or #lines
-  local i = start_idx or 1
-  while i <= end_idx do
-    local line = lines[i]
-    if not line then break end
-    local trimmed = vim.trim(line)
-    if trimmed:sub(1, 1) == "@" then
-      -- `%S-` (lazy), not `%S+`: the greedy form let the LAST `=` on the
-      -- line win, so the compact `@token=eyJ9.abc==` spelled its name
-      -- "token=eyJ9.abc" and its value "=". The first `=` separates name
-      -- from value (query URLs, base64 padding and JWTs all carry `=`).
-      local name, value = trimmed:match("^@(%S-)%s*=%s*(.*)")
-      if not name then
-        name, value = trimmed:match("^@(%S+)%s+(.+)")
-      end
-      -- The lazy name may capture empty (`@=value`): an empty name is junk,
-      -- not a variable.
-      if name and name ~= "" and value then
-        if value:match("^>>>%s*$") then
-          local multiline = {}
-          i = i + 1
-          while i <= end_idx do
-            local ml = lines[i]
-            if not ml then break end
-            if vim.trim(ml):match("^<<<%s*$") then
-              break
-            end
-            table.insert(multiline, ml)
-            i = i + 1
-          end
-          value = table.concat(multiline, "\n")
-        else
-          value = value:match("^'(.-)'$") or value:match('^"(.-)"$') or value
-        end
-        vars[name] = value
-      end
-    end
-    i = i + 1
+  for name, def in pairs(M.collect_var_defs_with_lines(lines, start_idx, end_idx)) do
+    vars[name] = def.value
   end
   return vars
 end
@@ -163,12 +131,16 @@ function M.collect_var_defs_with_lines(lines, start_idx, end_idx)
     local line_num = i
     local trimmed = vim.trim(line)
     if trimmed:sub(1, 1) == "@" then
-      -- Same lazy-name rule as collect_var_defs: the first `=` separates
-      -- name from value (greedy %S+ made the last `=` win).
+      -- `%S-` (lazy), not `%S+`: the greedy form let the LAST `=` on the
+      -- line win, so the compact `@token=eyJ9.abc==` spelled its name
+      -- "token=eyJ9.abc" and its value "=". The first `=` separates name
+      -- from value (query URLs, base64 padding and JWTs all carry `=`).
       local name, value = trimmed:match("^@(%S-)%s*=%s*(.*)")
       if not name then
         name, value = trimmed:match("^@(%S+)%s+(.+)")
       end
+      -- The lazy name may capture empty (`@=value`): an empty name is junk,
+      -- not a variable.
       if name and name ~= "" and value then
         if value:match("^>>>%s*$") then
           local multiline = {}

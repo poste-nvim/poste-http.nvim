@@ -29,7 +29,9 @@ function M.open(items, prompt, on_select)
 
   local selected_idx = 1
   local search_text = ""
-  local filtered = vim.deepcopy(items)
+  -- Shared reference, not a copy: nothing mutates the item tables (the
+  -- search path below rebuilds `filtered` from `items` fresh each stroke).
+  local filtered = items
   local resolved = false
   local win
 
@@ -67,7 +69,7 @@ function M.open(items, prompt, on_select)
   local function filter_items()
     filtered = {}
     if search_text == "" then
-      filtered = vim.deepcopy(items)
+      filtered = items
       selected_idx = 1
     else
       local lower = search_text:lower()

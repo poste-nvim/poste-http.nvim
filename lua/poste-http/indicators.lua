@@ -3,14 +3,15 @@ local C = require("poste-http.constants")
 local M = {}
 local ns = vim.api.nvim_create_namespace(C.INDICATOR_NS_NAME)
 local _extmarks = {}  -- buf -> { line_0 = extmark_id, ... } (payload on the separator line)
-local spinners = {}   -- buf -> { line_0 = { timer, gen }, ... }
--- Generation counter: stop_timer() bumps it, and each spinner's scheduled
--- callback carries the generation it was born with. A stale callback whose
--- generation no longer matches (success/error landed, line re-entered
--- "running") must not paint its frame over the NEW spinner. The 2026-06-27
--- incident in LEARNINGS.md; a refactor dropped the mechanism while keeping
--- this comment's data shape.
-local spinner_gen = 0
+local spinners = {}   -- buf -> { line_0 = { timer }, ... }
+-- Liveness rule for scheduled spinner callbacks: a callback keeps painting
+-- only while ITS entry is still the one registered for that line (identity
+-- check in update_spinner). Stopping or replacing a spinner therefore kills
+-- exactly that spinner's frames. The 2026-06-27 stale-frame incident in
+-- LEARNINGS.md; the earlier global spinner_gen counter also froze every
+-- OTHER running spinner's animation whenever any spinner stopped — with one
+-- global bump invalidating unrelated in-flight callbacks — which per-entry
+-- identity fixes.
 local spinner_frames = C.SPINNER_FRAMES
 local sign_group = "poste_indicator_sg"
 
@@ -40,11 +41,11 @@ local function stop_timer(buf, line_0)
   if not s then return end
   s.timer:stop()
   s.timer:close()
+  -- Unregistering is the whole invalidation: update_spinner compares against
+  -- the registered entry, so the stopped spinner's scheduled frames die with
+  -- it — and only its frames (set_indicator may re-enter "running" for the
+  -- same line immediately after the success/error branch stopped us).
   spinners[buf][line_0] = nil
-  -- Invalidate every in-flight callback of this spinner BEFORE a new one can
-  -- be created for the same line (set_indicator may re-enter "running"
-  -- immediately after the success/error branch stopped us).
-  spinner_gen = spinner_gen + 1
 end
 
 local function stop_all_timers(buf)
@@ -53,12 +54,9 @@ local function stop_all_timers(buf)
     s.timer:stop()
     s.timer:close()
   end
+  -- Same invalidation rule as stop_timer: dropping the registry kills every
+  -- scheduled frame of this buffer's spinners, and no one else's.
   spinners[buf] = nil
-  -- Same invalidation stop_timer does: a callback already in the schedule
-  -- queue, followed by clear_all and an immediate fresh "running" spinner
-  -- on the same line, would otherwise share the generation and paint one
-  -- stale frame over the new state.
-  spinner_gen = spinner_gen + 1
 end
 
 --- Drop one buffer's spinner state (test/eviction hook). A scratch `.http`
@@ -164,13 +162,15 @@ function M.set_indicator(buf, line_0, status, latency_ms, assertion_results)
     local frame = 1
     local timer = uv.new_timer()
     if not spinners[buf] then spinners[buf] = {} end
-    local my_gen = spinner_gen
-    spinners[buf][line_0] = { timer = timer, gen = my_gen }
+    local entry = { timer = timer }
+    spinners[buf][line_0] = entry
     local function update_spinner()
-      -- Stale callback: its generation was superseded by a stop_timer()
-      -- bump, so the sign it would paint belongs to a dead animation.
-      if my_gen ~= spinner_gen then return end
-      if not spinners[buf] or not spinners[buf][line_0] then return end
+      -- Stale callback: its spinner was stopped (success/error landed) or
+      -- replaced by a fresh "running" entry for the same line. Identity
+      -- against the registered entry is the liveness check — the sign it
+      -- would paint belongs to a dead animation (2026-06-27 incident).
+      local current = spinners[buf] and spinners[buf][line_0]
+      if current ~= entry then return end
       if not vim.api.nvim_buf_is_valid(buf) then return end
       frame = (frame % #spinner_frames) + 1
       place_sign(buf, line_0, "PosteSpin" .. frame)

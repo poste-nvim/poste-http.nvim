@@ -217,6 +217,11 @@ end
 ---   title     - window title (optional)
 ---   track_key - unique key for hover re-focus (optional)
 ---   on_close  - callback invoked when the window is closed via q/<Esc>
+---
+--- Deliberate §1 exception: this delegates to `vim.lsp.util.open_floating_preview`
+--- — a core primitive that already owns the guarded lifecycle (reuse/replace,
+--- autoclose on cursor move). Hand-rolling those semantics on ui/float would
+--- rebuild more guard surface than it removes; reviewed 2026-11-03.
 function M.open_doc_preview(lines, opts)
   opts = opts or {}
 
