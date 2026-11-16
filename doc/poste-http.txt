@@ -6,27 +6,48 @@ CONTENTS                                                    *poste-contents*
   1. Introduction .................... |poste-intro|
   2. HTTP Syntax ..................... |poste-http-syntax|
   3. Variables ....................... |poste-variables|
-  4. Pre/Post Scripts ................ |poste-scripts|
-  5. Assertions ...................... |poste-assertions|
-  6. Run Directive ................... |poste-run|
-  7. Environment ..................... |poste-env|
-  8. Keymaps ......................... |poste-keymaps|
-  9. Commands ........................ |poste-commands|
-  10. Boundary Highlight ............. |poste-http-boundary|
-  11. Highlight Groups ............... |poste-http-highlights|
+  4. Dynamic Prompts ................. |poste-prompts|
+  5. Pre/Post Scripts ................ |poste-scripts|
+  6. Assertions ...................... |poste-assertions|
+  7. Run Directive ................... |poste-run|
+  8. Orchestration ................... |poste-http-orchestration|
+  9. Multi-Protocol .................. |poste-http-protocols|
+  10. Form Data & File Upload ........ |poste-http-formdata|
+  11. Environment .................... |poste-env|
+  12. Keymaps ........................ |poste-keymaps|
+  13. Commands ....................... |poste-commands|
+  14. Completion ..................... |poste-http-completion|
+  15. Configuration .................. |poste-http-config|
+  16. Boundary Highlight ............. |poste-http-boundary|
+  17. Highlight Groups ............... |poste-http-highlights|
 
 ==============================================================================
 1. INTRODUCTION                                          *poste-intro*
 
 Poste HTTP is a keyboard-first HTTP request executor for Neovim.
 Write requests in `.http` / `.rest` files and execute them inline
-with `<CR>`.
+with `<CR>`. Responses open in a side window with Body, Request,
+Verbose, Messages, Assertions, Script Logs, and Errors tabs.
+
+REQUIREMENTS ~
+                                            *poste-http-requirements*
+  - Neovim 0.11 or newer (bundled parsers use ABI 14)
+  - `curl` - required, the only hard subprocess
+  - `grpcurl` - optional, for GRPC requests
+  - `websocat` - optional, for WEBSOCKET requests
+  - A C compiler - compiles the bundled tree-sitter parsers on
+    first setup
+
+Run `:checkhealth poste-http` to verify binaries, parser state, and
+completion wiring. Installation and `setup()` are described in
+|poste-http-config|.
 
 ==============================================================================
 2. HTTP SYNTAX                                        *poste-http-syntax*
 
 A `.http` file contains one or more request blocks separated by `###`
-markers.
+markers. `import` lines and file-level `@var` definitions may precede
+the first block.
 
 REQUEST BLOCK ~
                             *poste-http-block*
@@ -45,7 +66,7 @@ Every request block starts with a `###` line:
     {"data": "hello"}
 
 Request blocks are separated by `###` markers. The text after `###` is
-the request name, shown in the history list.
+the request name, used by |poste-http-cross-refs|, `run`, and history.
 
 METHOD LINE ~
                             *poste-http-method*
@@ -57,24 +78,20 @@ The first non-comment line after `###` is the request line:
     PATCH /api/items/1
     DELETE /api/items/1
     HEAD /api/items
+    OPTIONS /api/items
 
-Beyond plain HTTP verbs, three methods have dedicated executors
-(see |poste-http-multi-protocol|):
+An HTTP version may follow the URL:
+
+    GET /api/items HTTP/1.1
+
+Beyond plain HTTP verbs, these methods have dedicated executors
+(see |poste-http-protocols|):
 
     GRAPHQL {{base_url}}/graphql    query body lowered to a JSON POST
     GRPC {{host}}/service/Method    via grpcurl (unary / server-streaming)
     WEBSOCKET {{base_url}}/ws       via websocat, frames in the Msgs tab
+    WS / WSS {{base_url}}/ws        spelling aliases of WEBSOCKET
     SCRIPT                          body runs as an orchestration script
-
-                                                    *poste-http-multi-protocol*
-A `GRAPHQL` block's body is the query text; an optional trailing JSON
-object is the variables block. `Content-Type: application/json` is
-synthesized unless the block sets its own; pin an SDL schema for
-body completion with `# @graphql-schema ./schema.graphql`.
-`GRPC` resolves protos through server reflection or a pinned file
-(`# @grpc-proto echo.proto`). `WEBSOCKET` opens an interactive session;
-`<CR>` sends the block body as a frame. See docs/user/syntax.md for the
-full reference.
 
 HEADERS ~
                             *poste-http-headers*
@@ -95,7 +112,9 @@ After headers, a blank line separates the body:
 
 FILE BODY ~
                             *poste-http-body-file*
-Use `< ./path` to read body from a file:
+Use `< ./path` to read body from a file. Paths may be absolute, use
+`~`, or be relative to the `.http` file; a missing or unreadable file
+aborts the run (see |poste-http-formdata|):
 
     PUT /upload
     Content-Type: image/png
@@ -109,9 +128,15 @@ Lines starting with `#` are comments:
     # This is a comment
     GET /api
 
+Directive comments of the form `# @name value` are block operators:
+they are functional, not prose, and configure the executor
+(`# @grpc-proto echo.proto`, `# @ws-wait-ms 3000`). See
+|poste-http-operators|.
+
 VARIABLE DEFINITIONS ~
                             *poste-http-variables*
-Lines starting with `@` define block-scoped variables:
+Lines starting with `@` define variables. Inside a block they are
+block-scoped; before the first `###` they are file-scoped:
 
     @base_url = https://httpbin.org
     @token = my-secret-token
@@ -123,106 +148,341 @@ Lines starting with `@` define block-scoped variables:
 3. VARIABLES                                            *poste-variables*
 
 Poste supports `{{variable}}` interpolation in request lines, headers,
-and body.
+and body. Resolution runs through one priority chain regardless of
+whether a request executes, is copied as curl, or is previewed.
+
+VARIABLE PRIORITY ~
+                                          *poste-http-var-priority*
+Narrower scope wins. Later entries are only used when the name is
+not defined in an earlier one:
+
+    1. Import parameters      run #Login (@token=abc)
+    2. Block-level @var       inside the ### block, before the method
+    3. File-level @var        before the first ###
+    4. Session variables      client.global.set()
+    5. Script variables       request.variables.set()
+    6. Environment variables  env.json
+    7. Magic variables        {{$timestamp}}, {{$uuid}}, ...
+
+Cross-request references (|poste-http-cross-refs|) do not take part
+in this chain; they resolve from the response cache.
 
 VARIABLE SOURCES ~
                             *poste-http-var-sources*
-Variables can come from:
-
   - Block scope: `@name = value` lines
-  - Environment files: `env_name = value` in `.env.json`
-  - Inline overrides: `(#name) @var=val` in block header
-  - Pre-script output: variables returned by `> {% ... %}`
+  - Prompt input: `<<name` lines (see |poste-prompts|)
+  - Environment files: keys in `env.json` (see |poste-http-env|)
+  - Inline overrides: `run #Name (@var=value)` (see |poste-http-run|)
+  - Script output: `request.variables.set()` / `client.global.set()`
+    (see |poste-http-script-api|)
 
-ENVIRONMENT FILES ~
-                            *poste-http-env-file*
-Create `.env.json` files:
+BLOCK + FILE VARIABLES ~
+                                          *poste-http-var-scopes*
+    @host = https://api.example.com
 
+    ### Get user
+    @user_id = 42
+    GET {{host}}/users/{{user_id}}
+
+The first `=` separates name from value, so base64 padding, JWTs, and
+query strings keep their `=`. Single or double quotes around a value
+are stripped.
+
+MULTI-LINE VARIABLES ~
+                                         *poste-http-multiline-var*
+Use `>>>` and terminate with `<<<`:
+
+    @payload = >>>
     {
-      "dev": {
-        "base_url": "http://localhost:3000"
-      },
-      "prod": {
-        "base_url": "https://api.example.com"
-      }
+      "name": "test",
+      "value": 123
     }
+    <<<
 
-Switch environments with `:PosteHttpEnv [name]` or `<leader>vv`.
+    ### Create item
+    POST {{base_url}}/items
+    Content-Type: application/json
+
+    {{payload}}
+
+MAGIC VARIABLES ~
+                                          *poste-http-magic-vars*
+Generated at execution time, lowest priority:
+
+    {{$timestamp}}  unix timestamp + random suffix
+    {{$uuid}}       random UUID v4
+    {{$date}}       current date, YYYY-MM-DD
+    {{$randomInt}}  random integer 0-9999999
+
+`{{$timestamp}}` is the usual way to keep multipart boundaries unique
+across runs.
+
+CROSS-REQUEST REFERENCES ~
+                                        *poste-http-cross-refs*
+Reference another request's cached response by name:
+
+    ### Login
+    POST {{base_url}}/login
+
+    ### Profile
+    GET {{base_url}}/profile/{{Login.response.body.user.id}}
+    Authorization: Bearer {{Login.response.headers.x-auth-token}}
+
+Supported forms:
+
+    {{Name.response.body}}                     entire body
+    {{Name.response.body.field.sub}}           nested JSON field
+    {{Name.response.body.items[0].id}}         array index
+    {{Name.response.headers.Name}}             header, case-insensitive
+    {{Name.request.body.field}}                request body field
+    {{Name.request.headers.Name}}              request header
+    {{Name.res.body.field}}                    .res. shorthand
+
+Behavior:
+  - If the referenced request has no cached response, it runs first
+    automatically; dependencies execute in order and their post-scripts
+    run too (so a dependency's `client.global.set()` takes effect).
+  - Responses are cached in memory for the current Neovim session.
+    A manual run refreshes the entry.
+  - File-level `@var` values may contain cross-request references.
+  - An unresolved reference leaves the original `{{...}}` text in place.
+
+CHAINED RESOLUTION ~
+                                       *poste-http-chained-vars*
+Variables may reference other variables; resolution repeats (up to 20
+passes) until the value stabilizes:
+
+    @base = /api/v1
+    @endpoint = {{base}}/users
+
+    ### List users
+    GET https://api.example.com{{endpoint}}
+
+INSPECTING VARIABLES ~
+                                     *poste-http-inspect-vars*
+  - `K` on a `{{var}}` shows its resolved value; on a cross-request
+    reference it shows the response chain.
+  - `gi` opens the variable inspector: name, value, source layer, and
+    definition location for every variable in the file.
+  - `grr` lists references in the quickfix list; `gd` jumps to the
+    definition.
 
 ==============================================================================
-4. PRE/POST SCRIPTS                                      *poste-scripts*
+4. DYNAMIC PROMPTS                                       *poste-prompts*
 
-Pre-scripts run before the request is sent. Post-scripts run after
-receiving the response.
+Prompt lines start with `<<` and live inside a request block, before the
+request line. At execution time each prompt asks for a value and injects
+it as a block-scoped `@name = value` before the request is sent:
+
+    ### Search users
+    <<username
+    GET {{base_url}}/get?user={{username}}
+
+Prompts run in block order. Cancelling a prompt aborts the request.
+
+TEXT INPUT ~
+                                                    *poste-http-prompt-text*
+A bare `<<name` accepts free text:
+
+    ### Text input
+    <<username
+    GET {{base_url}}/get?user={{username}}
+
+STATIC OPTIONS ~
+                                                 *poste-http-prompt-options*
+Square brackets provide a selectable list:
+
+    ### Static options
+    <<method [GET, POST, PUT, DELETE]
+    GET {{base_url}}/get?method={{method}}
+
+Separate fields with `|` to set the label, the inserted value, and a
+description:
+
+    ### Described options
+    <<method [GET|get|get something, DELETE|del|delete obj]
+    GET {{base_url}}/get?method={{method}}
+
+The inserted value is the second field when present, otherwise the
+label.
+
+DYNAMIC OPTIONS ~
+                                                 *poste-http-prompt-dynamic*
+An option list can be built from another request's response. The
+referenced request runs first; the body is addressed with a jq-style
+path:
+
+    ### jq
+    GET https://api.github.com/repos/jqlang/jq/commits?per_page=5
+
+    ### Pick a parent
+    <<sha [{{jq.response.body.[].parents[].sha}}]
+    GET {{base_url}}/get?sha={{sha}}
+
+Add a mapping with `name`, `key`, and `desc` fields after `|` to build
+structured entries from a response array (`.[]` iterates it):
+
+    ### Pick a commit
+    <<method [{{jq.response.body | {name: .[].commit.author.name, key: .[].author.id, desc: .[].commit.author.email}}}]
+    GET {{base_url}}/get?method={{method}}
+
+`request` references work the same way (`ReqName.request...`).
+
+OPTIONS FROM A VARIABLE ~
+                                             *poste-http-prompt-from-var*
+`<<name {{var}}` reads a block variable (or a file-level one): a `[...]`
+value becomes a picker, any other value becomes the input default.
+
+    @choices = [apple, banana, cherry]
+    <<fruit {{choices}}
+    GET {{base_url}}/get?fruit={{fruit}}
+
+DISABLING A PROMPT ~
+                                                   *poste-http-prompt-off*
+Prefix the line with `#` to skip it:
+
+    # <<username
+    GET {{base_url}}/get
+
+==============================================================================
+5. PRE/POST SCRIPTS                                      *poste-scripts*
+
+Pre-scripts run before the request is sent. Post-scripts (also called
+assertion scripts) run after receiving the response. Both are stripped
+from the request before it is sent.
 
 PRE-SCRIPT SYNTAX ~
                             *poste-http-prescript*
-    GET /api
+The marker is `<`:
 
-    > {%
-      request.variables.token = "computed-token"
-      client.log("Token set")
-    %}
-
-The `request` object exposes `request.variables` to set variables
-before execution.
-
-POST-SCRIPT SYNTAX ~
-                            *poste-http-postscript*
+    ### Fetch
     GET /api
 
     < {%
+      request.variables.set("token", "computed-token")
+      client.log("Token set")
+    %}
+
+The pre-script runs before `{{var}}` substitution, so values set here
+can be referenced by the request line, headers, and body.
+
+POST-SCRIPT SYNTAX ~
+                            *poste-http-postscript*
+The marker is `>`:
+
+    ### Fetch
+    GET /api
+
+    > {%
       client.log("Status: " .. response.status)
     %}
 
-The `response` object contains the full response data.
+A post-script also sees `response.body`, `response.headers`,
+`response.latency_ms`, `response.content_type`, and `response.url`.
 
 INLINE SCRIPTS ~
                             *poste-http-inline-script*
-Short scripts can be written inline between `{%` and `%}`.
+Short scripts can be written inline between `{%` and `%}`:
+
+    < {% request.variables.set("x", "1") %}
+    > {% client.assert(response.status == 200, "expected 200") %}
 
 EXTERNAL SCRIPT FILES ~
                             *poste-http-external-script*
-    GET /api
+A `.lua` file can be included instead of an inline block. Relative
+paths resolve against the `.http` file's directory:
 
-    < ./scripts/my_assertion.lua
+    < ./scripts/pre.lua      pre-script
+    > ./scripts/post.lua     post-script / assertion script
 
-EXTERNAL SCRIPT FILES ~
-                            *poste-http-script-file*
-Scripts in separate `.lua` files are imported with `< ./path.lua`.
+SCRIPT API ~
+                                            *poste-http-script-api*
+Pre-scripts and post-scripts:
+
+    request.variables.set(name, value)   set a script variable (P5)
+    request.variables.get(name)          read it back
+
+All script contexts (pre, post, orchestration):
+
+    client.global.set(name, value)       set a session variable (P4)
+    client.global.get(name)              read a session variable
+    client.log(message)                  append to Script Logs
+    variables.name                       read a @var value
+    env.name                             read the active env.json value
+
+Header and test helpers:
+
+    client.global.header.set(name, value)  add/override a global header
+    client.global.header.get(name)
+    client.global.header.remove(name)
+    client.global.header.clear()
+    client.test(name, fn)                  named test group
+    client.assert(cond, message)           fail the test/suite
+    assert(cond, message)                  global assert (post/orchestration)
+
+`client.test`/`client.assert` are available in post-scripts and
+orchestration scripts; pre-scripts have no response to assert on.
+
+Global headers are merged into every subsequent request; a header
+written in the block overrides a global one with the same name.
+`set()` of nil is ignored (previous value kept); `false` and `0` are
+stored. This prevents a failed extraction from overwriting a good
+token with the string "nil".
 
 SANDBOX ~
                             *poste-http-sandbox*
-Scripts run in a sandboxed environment with limited globals:
+Scripts run with a limited environment:
 
     assert     error      ipairs     math
     next       pcall      pairs      string
     table      tonumber   tostring   type
-    client     request    response   variables
-    env        os         io         md5
+    client     request    variables  env
+    os         md5
+
+`response` is only present in post-scripts/assertions; `assert` is
+only present in assertion scripts. `os` is curated (`date`, `time`,
+`clock`, `getenv`); `io`, file access, and process spawning are not
+available. Standard libraries are read-only, so a script cannot poison
+them for later runs.
 
 ==============================================================================
-5. ASSERTIONS                                            *poste-assertions*
+6. ASSERTIONS                                            *poste-assertions*
 
-Assertions validate the response after execution using `client.assert`.
+Assertions validate the response after execution. They use the same
+`> {% ... %}` marker as post-scripts.
 
 SYNTAX ~
                             *poste-http-assert*
-    GET /api
+    ### Get user
+    GET /api/user
 
     > {%
       client.assert(response.status == 200, "Expected 200")
+      client.test("body", function()
+        client.assert(response.body.name == "alice", "wrong user")
+      end)
     %}
 
 ASSERTION HELPERS ~
                             *poste-http-assert-helpers*
-  - `client.assert(condition, message)` - fails if condition is false
-  - `client.log(message)` - adds to log output
-  - `response` - response table with status, headers, body, etc.
-  - `request` - the original request table
+    response.status        HTTP status (gRPC status for GRPC,
+                           WebSocket close code for WEBSOCKET)
+    response.body          body; JSON decodes lazily to a table
+    response.headers       headers, case-insensitive lookup
+    response.latency_ms    request duration
+    response.content_type  Content-Type header value
+    response.url           final request URL
+    client.assert(cond, message)  fails the current test/suite
+    client.test(name, fn)         named group shown in Assertions tab
+    client.log(message)           adds to log output
+    request               the request object (variables API)
+
+A failed assertion marks the request as failed and shows the failure in
+the Assertions tab. Scripts also run for 4xx/5xx responses, so tests can
+assert on error behavior.
 
 ==============================================================================
-6. RUN DIRECTIVE                                          *poste-run*
+7. RUN DIRECTIVE                                          *poste-run*
 
 The `run` directive lets one request file import and execute requests
 from another file.
@@ -235,46 +495,296 @@ SYNTAX ~
 
 IMPORT STATEMENT ~
                             *poste-http-import*
-To import a file with an alias:
+Import a file, optionally with an alias:
 
+    import ./auth.http
     import ./auth.http as auth
 
-Then reference it:
-
+    ### Get profile
     run #auth.Login
+    GET {{base_url}}/profile
+
+Rules:
+  - Bare `#Name` searches unaliased imports; `#alias.Name` searches
+    only that namespace.
+  - Aliases must be unique. Duplicate request names across unaliased
+    imports: the later import wins, with a warning.
+  - Imports nest, and imported file-level `@var` values merge into the
+    shared scope.
+  - A `run` block may carry its own `> {% %}` post-script/assertions.
+  - `run ./path` executes every request in the target file.
+
+LUA DATA IMPORTS ~
+                                   *poste-http-import-lua*
+A `.lua` file returning a table can be imported for variables:
+
+    import ./vars.lua as m
+
+    ### Get user
+    GET {{base_url}}/users/{{m.user.id}}
+    X-Tags: {{m.tags[1]}}
+
+    @token = m.auth.token
+
+`{{m.key}}`, `{{m.key.sub}}`, and `{{m.list[1]}}` resolve against the
+returned table; `@var = m.key` stores a value for reuse. The file is
+reloaded when its mtime changes.
 
 VARIABLE OVERRIDES ~
                             *poste-http-run-vars*
-Pass inline variables:
+Pass inline variables, valid only for this execution:
 
-    run #auth.Login (@token=abc123)
+    run #auth.Login (@token=abc123, @timeout=30)
+
+Overrides are import parameters (P1, highest priority) and beat the
+target's block-level and file-level `@var` values.
 
 ==============================================================================
-7. ENVIRONMENT                                            *poste-env*
+8. ORCHESTRATION                             *poste-http-orchestration*
+
+A `SCRIPT` block is a script-only block. When it contains a
+post-script (`> {% ... %}`), that Lua body runs as an orchestration
+script and `client.run()` executes imported requests like functions:
+
+    import ./requests.http as api
+
+    ### Login then fetch profile
+    SCRIPT
+    > {%
+      local login = client.run("#api.Login", {
+        username = "alice",
+        password = "secret",
+      })
+      assert(login.status == 200, "login failed")
+
+      local profile = client.run("#api.GetProfile", {
+        auth_token = login.body.token,
+      })
+      assert(profile.status == 200, "get profile failed")
+      client.log("profile: " .. profile.body.username)
+    %}
+
+CLIENT.RUN ~
+                                    *poste-http-client-run*
+    client.run(target, args)
+
+  - `target` is `#Name` or `#alias.Name`, resolved through the file's
+    `import` directives. `./path` targets are not supported here.
+  - `args` is a table of variables injected as `@var` overrides:
+    strings as-is, numbers/booleans via `tostring`, tables as JSON.
+  - Each call is sequential: the script suspends until the request
+    finishes. Every response is added to the multi-response chain.
+  - A failed call (unresolved target, curl error) raises in the script
+    with the request name in the message.
+
+TYPED RESPONSE ~
+                                  *poste-http-orchestration-response*
+The returned table exposes:
+
+    status        numeric status (HTTP, gRPC, or close code)
+    status_text   status text
+    headers       case-insensitive header table
+    body          lazily JSON-decoded body (table or raw string)
+    url  latency_ms  content_type  cookies  metadata  protocol  ok
+
+Logs from `client.log()` and `print()` go to the Script Logs tab;
+assertion failures go to the Assertions tab.
+
+==============================================================================
+9. MULTI-PROTOCOL                                   *poste-http-protocols*
+
+GRAPHQL, GRPC, and WEBSOCKET blocks share the normal request-block
+machinery: `{{var}}` resolution, prompts, pre-scripts, assertions,
+cross-request references, and response tabs.
+
+GRAPHQL ~
+                                       *poste-http-protocol-graphql*
+    ### Get user
+    # @graphql-schema ./schema.graphql
+    GRAPHQL {{base_url}}/graphql
+    Authorization: Bearer {{token}}
+
+    query User($id: ID!) {
+      user(id: $id) { name email }
+    }
+
+    {
+      "id": "42"
+    }
+
+  - Executes as HTTP `POST` with `Content-Type: application/json`;
+    the body is sent as `{"query": ..., "variables": ...}`.
+  - The variables block is the last blank-line-separated body chunk
+    that parses as a JSON object.
+  - Set `Content-Type: application/graphql` to send the raw query text
+    without wrapping (variables must then be embedded in the query).
+  - Assertions see the raw GraphQL JSON response (including `errors`).
+  - The query is highlighted by the bundled `poste_graphql` parser.
+  - `# @graphql-schema <file>` enables schema-aware field, argument,
+    enum, and type completion. The path resolves relative to the
+    `.http` file.
+
+GRPC ~
+                                          *poste-http-protocol-grpc*
+    ### Echo
+    # @grpc-import-path ./protos
+    # @grpc-proto echo.proto
+    GRPC {{grpc_host}}/grpc.examples.echo.EchoService/Echo
+
+    {"message": "hello {{name}}"}
+
+  - Headers become gRPC metadata; the body is the request message JSON.
+  - Proto resolution prefers server reflection. Pin files when the
+    server has reflection disabled.
+  - A bare `GRPC host:port` target lists services via reflection.
+  - Supported calls: unary and server-streaming. Client-streaming and
+    bidirectional streaming are not supported.
+  - `response.status` is the gRPC status code (0 = OK, 5 = NotFound).
+  - Completion offers services/methods from pinned protos or
+    reflection, message fields as keys, and enum values.
+  - Requires `grpcurl`.
+
+WEBSOCKET ~
+                                       *poste-http-protocol-websocket*
+    ### Subscribe
+    # @ws-wait-ms 5000
+    WEBSOCKET wss://stream.example.com/v1/feed
+    Sec-WebSocket-Protocol: chat.v1
+
+    {"type": "subscribe", "channel": "news"}
+    {"type": "ping"}
+
+  - Headers are sent as extra handshake headers.
+  - Every non-empty body line is sent as one text frame.
+  - After sending, frames are collected until the wait window elapses
+    (default 3000 ms) or the server closes.
+  - The Msgs tab (`M`) shows `→` outgoing and `←` incoming frames.
+  - `response.status` is the WebSocket close code (1000 normal,
+    1006 abnormal); `response.metadata.frames` holds parsed frames.
+  - `# @ws-interactive` keeps the session live after the initial
+    frames: incoming frames append live, `s` sends a message, `c`
+    closes the session. Only one live session at a time.
+  - `WS` and `WSS` are spelling aliases; TLS comes from the URL scheme,
+    never from the keyword.
+  - Requires `websocat`.
+
+BLOCK OPERATORS ~
+                                     *poste-http-operators*
+Directive comments configure the executor. Repeatable operators are
+noted:
+
+    # @graphql-schema <file>        pin an SDL schema
+    # @grpc-import-path <dir>       grpcurl -import-path (repeatable)
+    # @grpc-proto <file>            grpcurl -proto (repeatable)
+    # @grpc-proto-set <file>        grpcurl -proto-set (repeatable)
+    # @grpc-plaintext               grpcurl -plaintext
+    # @grpc-tls                     grpcurl -tls
+    # @grpc-flags <raw args>        extra grpcurl args (repeatable)
+    # @ws-wait-ms <ms>              collection window (default 3000)
+    # @ws-flags <raw args>          extra websocat args (repeatable)
+    # @ws-interactive               keep the session open
+
+Typing `# @` completes operator names; a known operator completes its
+argument (paths, files, flags).
+
+==============================================================================
+10. FORM DATA & FILE UPLOAD                        *poste-http-formdata*
+
+URL-ENCODED FORMS ~
+                                     *poste-http-form-urlencoded*
+Write the payload directly in the body:
+
+    ### Submit form
+    POST {{base_url}}/users
+    Content-Type: application/x-www-form-urlencoded
+
+    name={{name}}&age=30&city=NewYork
+
+MULTIPART ~
+                                    *poste-http-form-multipart*
+Write the multipart body manually, including a boundary. Use
+`{{$timestamp}}` to keep it unique per run:
+
+    ### Upload avatar
+    POST {{base_url}}/avatar
+    Content-Type: multipart/form-data; boundary=----B{{$timestamp}}
+
+    ------B{{$timestamp}}
+    Content-Disposition: form-data; name="user_id"
+
+    12345
+    ------B{{$timestamp}}
+    Content-Disposition: form-data; name="avatar"; filename="avatar.png"
+    Content-Type: image/png
+
+    < ~/Pictures/avatar.png
+    ------B{{$timestamp}}--
+
+Rules:
+  - There is no automatic boundary generation; spell it in the header
+    and body consistently.
+  - End the body with `--boundary--`.
+  - A `< path` line inside a part inserts the file's bytes verbatim.
+    Paths may be absolute, start with `~`, or be relative to the
+    `.http` file's directory.
+  - A missing or unreadable file aborts the run; the literal `< path`
+    line is never sent.
+  - Uploads are sent with `--data-binary`, so binary content is not
+    altered.
+  - File contents are read fully into memory; large uploads are not
+    streamed.
+
+For external JSON prefer Lua imports (`import ./vars.lua as m` then
+`{{m.key}}`) so the value resolves as a variable instead of raw bytes.
+
+==============================================================================
+11. ENVIRONMENT                                            *poste-env*
 
 Environments manage variable sets for different deployment targets.
 
 ENVIRONMENT FILE ~
                             *poste-http-env*
-Place a `.env.json` file alongside your `.http` file or in a parent
-directory. See |poste-http-env-file| for format.
+Create an `env.json` file alongside your `.http` file or in a parent
+directory. Discovery walks upward from the file's directory:
+
+    {
+      "dev": {
+        "base_url": "http://localhost:3000",
+        "token": "dev-token"
+      },
+      "prod": {
+        "base_url": "https://api.example.com",
+        "token": ""
+      }
+    }
+
+Reference values as `{{base_url}}`. File-level `@var` definitions take
+priority over env.json values (P3 > P6).
 
 SWITCHING ~
                             *poste-http-env-switch*
-Use `:PosteHttpEnv [name]` to switch, `<leader>vv` for the environment
-picker. The current environment is shown in the winbar.
+Use `:PosteHttpEnv [name]` to show or switch, `<leader>vv` for the
+environment picker. The current environment is shown in the winbar.
+`default_env` sets the starting environment (see |poste-http-config|).
 
 ==============================================================================
-8. KEYMAPS                                              *poste-keymaps*
+12. KEYMAPS                                              *poste-keymaps*
 
+All keymaps are buffer-local to Poste buffers and configurable via
+`setup()` (`false` disables one); see |poste-http-config|.
+
+SOURCE BUFFER (.http) ~
+                                      *poste-http-keymaps-source*
     <CR>                   Execute request at cursor
     <M-CR>                 Execute request (horizontal split)
     ]] / [[                Jump to next/previous request block
     gd                     Go to variable/request definition
     grr                    List variable references (quickfix)
-    gs                     Toggle request outline (opens on the request at cursor)
+    ]q / [q                Next/previous quickfix entry
     K                      Show variable value / response chain
-    gi                     Open variable inspector
+    gi                     Open the variable inspector
+    gs                     Toggle request outline (opens on the
+                           request at cursor)
     <leader>rp             Paste curl command as request
     <leader>rc             Copy request as curl command
     <leader>vv             Pick environment
@@ -282,11 +792,48 @@ picker. The current environment is shown in the winbar.
     ga                     Ask the AI about the request (poste-ai.nvim)
     g?                     Show keymap help window
 
-Keymaps are set in `poste_http` buffers. See the help window (g?) for the
-response/history keymaps; all of them are configurable via `setup()`.
+TEXT OBJECTS ~
+                                     *poste-http-keymaps-textobj*
+Visual-mode selections around the cursor:
+
+    aR                     The whole request block
+    iH                     The header section
+    iB                     The body
+    iS                     The pre/post script block
+
+Each also has a `<Plug>` alias (`<Plug>(PosteHttpSelectBlock)`,
+`...Headers`, `...Body`, `...Script`) for custom keys. They are not
+mapped in operator-pending mode.
+
+Insert-mode `<Tab>` expands the script-block snippet while typing a
+`< {%` / `> {%` block.
+
+RESPONSE BUFFER ~
+                                    *poste-http-keymaps-response*
+    q                      Close the response window
+    B / R / E              Body / Request / Verbose tab
+    M                      Messages tab (WebSocket frames)
+    A / S / X              Assertions / Script Logs / Errors tab
+    <Tab> / <S-Tab>        Next/previous tab
+    r                      Re-run the request
+    ] / [                  Next/previous response in a chain
+    s / c                  Send / close a live WebSocket session
+    K                      Image preview for image responses
+    <leader>j              Interactive jq filter
+    <leader>jc             Restore original JSON
+    <leader>jr             Toggle raw/pretty
+    <leader>jo             JSON structure outline
+    a                      Ask the AI about the response
+
+HISTORY ~
+                                     *poste-http-keymaps-history*
+    q                      Close
+    dd                     Delete the current entry
+    D                      Clear all history (press twice within 3s)
+    <CR>                   Focus the detail panel
 
 ==============================================================================
-9. COMMANDS                                            *poste-commands*
+13. COMMANDS                                            *poste-commands*
 
 All commands use the `PosteHttp` prefix.
 
@@ -314,8 +861,133 @@ All commands use the `PosteHttp` prefix.
     :PosteHttpInfo           One-shot diagnostics: curl, parsers, completions
     :PosteHttpBoundary       Toggle block boundary indicators
 
+CURL ROUND-TRIP ~
+                                       *poste-http-curl*
+`:PosteHttpPasteCurl` (`<leader>rp`) converts a clipboard curl command
+into a request block at the cursor. `:PosteHttpCopyAsCurl`
+(`<leader>rc`) renders the current request as curl with variables
+resolved; the copied command is intended for sharing, so treat it as
+sensitive when it contains credentials.
+
+IMPORT SPECS ~
+                                  *poste-http-import-spec*
+`:PosteHttpImportOpenAPI`, `:PosteHttpImportSwagger`, and
+`:PosteHttpImportPostman` convert an API spec into one or more `.http`
+files; you choose the output directory. The optional `finder` plugin
+provides the file picker.
+
 ==============================================================================
-10. BOUNDARY HIGHLIGHT                                  *poste-http-boundary*
+14. COMPLETION                                    *poste-http-completion*
+
+Context-aware completion works with blink.cmp and nvim-cmp and
+auto-registers a `poste_http` source. It offers:
+
+  - HTTP methods on the request line
+  - Header names and common header values
+  - `{{variable}}` names from `@var`, env.json, and script-set names
+    found in the file
+  - GraphQL keywords and schema fields (with `# @graphql-schema`)
+  - gRPC services, methods, message fields, and enum values
+  - Block operator names after `# @`, and their arguments
+
+`:PosteHttpCmpStatus` reports the active engine; `:PosteHttpCmpProfile`
+measures latency; `:PosteHttpInfo` prints a one-shot summary of curl,
+parsers, and completion state.
+
+==============================================================================
+15. CONFIGURATION                                      *poste-http-config*
+
+Call `setup()` once; with lazy.nvim:
+
+>lua
+      require("poste-http").setup()
+<
+
+Full options and their defaults:
+
+>lua
+      require("poste-http").setup({
+        default_env = "dev",
+        split_direction = "vertical",   -- or "horizontal"
+        result_window_ratio = 0.5,      -- response window share
+        log_file = vim.fn.stdpath("cache") .. "/poste.log",
+        timeout = 30000,                -- ms, curl + dependencies
+        default_view = "body",          -- first response tab
+        response_cache_dir = vim.fn.stdpath("cache") .. "/poste_res",
+        image_url_cache_ttl_seconds = 3600,
+        history_file = vim.fn.stdpath("data")
+          .. "/poste-http/history.json",
+        http_history_max = 100,
+        persist_history = true,
+        boundary_style = "background",  -- or "gutter"
+
+        use_treesitter = {              -- per-feature parser use
+          nav = false,
+          context_detector = false,
+          outline = false,
+          folding = false,
+          diagnostics = false,
+        },
+
+        highlights = {},
+        keymaps = {
+          http_source = { run = "<CR>" },
+          http_response = { view_body = "B" },
+          http_history = { delete_entry = "dd" },
+        },
+      })
+<
+
+OPTIONS ~
+                                          *poste-http-config-options*
+    default_env              starting environment
+    split_direction          response split axis
+    result_window_ratio      response/total window share restored
+                             after a whole-window resize
+    log_file                 append-only debug log; "" disables
+    timeout                  per-request curl timeout in ms
+    default_view             tab shown first: body, request,
+                             verbose, messages, assertions,
+                             script_logs, errors
+    response_cache_dir       large body/image response cache
+    image_url_cache_ttl_seconds  URL image cache lifetime
+    history_file             persisted history path
+    http_history_max         history ring size
+    persist_history          write history to disk
+    boundary_style           see |poste-http-boundary-style|
+    use_treesitter           enable parser-driven features over the
+                             regex fallbacks; a single `true` enables
+                             all. Feature keys: nav, context_detector,
+                             outline, folding (vim folds per request
+                             block), diagnostics (syntax errors,
+                             duplicate @var, empty headers)
+    highlights               highlight overrides, see
+                             |poste-http-hl-override|
+    keymaps                  per-group overrides
+
+KEYMAP OVERRIDES ~
+                                      *poste-http-keymap-overrides*
+Groups are `http_source`, `http_response`, and `http_history`; only
+the keys you name change, the rest keep defaults, and `false` disables
+a mapping. `<leader>` is resolved to your actual mapleader value.
+
+Diagnostics: `:checkhealth poste-http`, `:PosteHttpInfo`,
+`:PosteHttpTSStatus`, `:PosteHttpTSInspect`, `:PosteHttpBuildParsers`.
+
+AI INTEGRATION ~
+                                          *poste-http-ai*
+With poste-ai.nvim installed, an `http` context is registered and:
+
+    ga                     ask about the request under the cursor
+    a                      ask about the response / errors
+    :PosteHttpChat         chat scoped to the current .http file
+
+AI-generated fenced `http` blocks execute through the same request
+pipeline. Prompt context carries raw `{{var}}` placeholders; resolved
+environment values and resolved request headers are never injected.
+
+==============================================================================
+16. BOUNDARY HIGHLIGHT                                  *poste-http-boundary*
 
 :PosteHttpBoundary toggles the request-block boundary highlight: while on,
 the block under the cursor is marked so you can see where it starts and
@@ -349,7 +1021,7 @@ Both styles are switched on and off together by `:PosteHttpBoundary`.
 <
 
 ==============================================================================
-11. HIGHLIGHT GROUPS                              *poste-http-highlights*
+17. HIGHLIGHT GROUPS                              *poste-http-highlights*
 
 Every group the plugin styles is named `Poste*` and gets a default style
 on each colorscheme change.
@@ -435,10 +1107,10 @@ IMPORT & RUN ~
 
 SCRIPTS & PROMPTS ~
                             *poste-http-hl-scripts*
-    PostePreScript    the > {% ... %} pre-request block
-    PosteAssertion    the < {% ... %} post-response block
+    PostePreScript    the < {% ... %} pre-request block
+    PosteAssertion    the > {% ... %} post-response block
     PosteScriptMarker the {% and %} script delimiters
-    PosteExternalScript < ./script.lua external script references
+    PosteExternalScript < ./script.lua external pre-script references
     PostePromptMarker the << prompt marker
     PostePromptVar    the prompt variable name
     PostePromptOpts   the [options] list of a prompt
@@ -450,7 +1122,8 @@ SCRIPTS & PROMPTS ~
 BODY ~
                             *poste-http-hl-body*
     PosteRequestBody  the request body region
-    PosteFileRef      < ./path body-from-file references
+    PosteFileRef      < ./path body file refs and > ./script.lua
+                      external assertion includes
     PosteFileUpload   the file field of a multipart upload
     PosteMultipartBoundary --boundary lines of a multipart body
     PosteMultipartBody the body of a multipart part
