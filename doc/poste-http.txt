@@ -818,12 +818,23 @@ RESPONSE BUFFER ~
     r                      Re-run the request
     ] / [                  Next/previous response in a chain
     s / c                  Send / close a live WebSocket session
-    K                      Image preview for image responses
+    K                      Image preview; epoch timestamp → local time
     <leader>j              Interactive jq filter
     <leader>jc             Restore original JSON
     <leader>jr             Toggle raw/pretty
     <leader>jo             JSON structure outline
     a                      Ask the AI about the response
+
+TIMESTAMP PREVIEW ~
+                                      *poste-http-timestamp*
+`K` first tries the image path: an image response, or an image URL under
+the cursor, opens a preview float. With no URL under the cursor, a
+standalone epoch timestamp in the Body tab is shown in the local
+timezone as `YYYY-MM-DD HH:MM:SS` in a float (`q` or `<Esc>` closes).
+
+Supported tokens are 10-digit epoch seconds and 13-digit epoch
+milliseconds. Only timestamps inside the years 2000-2100 are treated as
+such, so numeric ids embedded in words or out of range are left alone.
 
 HISTORY ~
                                      *poste-http-keymaps-history*

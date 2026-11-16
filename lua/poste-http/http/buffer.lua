@@ -5,6 +5,7 @@ local winbar = require("poste-http.ui.winbar")
 local render = require("poste-http.ui.render")
 local keymaps = require("poste-http.ui.keymaps")
 local notify = require("poste-http.ui.notify").notify
+local timestamp_view = require("poste-http.http.timestamp_view")
 
 local M = {}
 
@@ -405,14 +406,17 @@ setup_keymaps = function(buf)
       return
     end
 
-    -- Fallback: URL under cursor → show in floating window
+    -- Fallback: URL under cursor → show in floating window; otherwise an
+    -- epoch timestamp under the cursor is shown as local time.
     if state.current_view == "body" then
       local url = format.get_url_under_cursor()
       if url then
         vim.defer_fn(function()
           format.preview_image_url_float(url)
         end, 50)
+        return
       end
+      timestamp_view.show_at_cursor()
     end
   end, { nowait = true })
 end

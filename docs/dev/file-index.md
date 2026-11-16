@@ -171,6 +171,8 @@ that hand-rolled floats used to apply unevenly).
 | `import_parser.lua` | Shared import utilities (schema-to-example, `$ref` resolution, `env.json` generation) |
 | `image_cache.lua` | Image URL download + disk cache (TTL, stale fallback, temp-file tracking) and the content-type tables shared with `format/image.lua` |
 | `image_view.lua` | Image preview float window + the one-live-preview registry shared with `format/image.lua`'s inline adapters |
+| `timestamp.lua` | Epoch timestamp token detection and local-time formatting for the response-buffer `K` mapping |
+| `timestamp_view.lua` | Timestamp preview float for the response-buffer `K` mapping |
 | `copy.lua` | Curl command export |
 | `curl.lua` | Paste curl command as `.http` format |
 
