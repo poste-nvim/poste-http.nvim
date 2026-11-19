@@ -86,6 +86,22 @@ check "{{var}} in URL" \
   "GET {{base_url}}/api/{{version}}/test" \
   "url"
 
+check "variable reference inside an @var value" \
+  "@sourceImgUrl = https://a/b.jpg?now={{now}}" \
+  "(var_value"
+
+check_not "variable reference inside an @var value parses without errors" \
+  "@sourceImgUrl = https://a/b.jpg?now={{now}}" \
+  "(ERROR"
+
+check "leading variable reference in an @var value" \
+  "@endpoint = {{base}}/users" \
+  "(variable"
+
+check "Lua import keypath still parses as import_var_ref" \
+  "@name = m.a_string" \
+  "import_var_ref"
+
 check "multiple headers" \
   $'GET /test\nContent-Type: app/json\nAccept: */*' \
   "header"

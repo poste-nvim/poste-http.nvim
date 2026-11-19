@@ -267,6 +267,46 @@ describe("detect_context", function()
         vim.api.nvim_buf_delete(buf, { force = true })
         assert.equals("post_script", ctx)
       end)
+
+      it("returns 'variable' for an unclosed {{ inside an @var value", function()
+        local line = "@sourceImgUrl = https://a/b.jpg?now={{no"
+        local buf = block_buf({ "### ", line })
+        if not ts_query.is_available(buf) then
+          vim.api.nvim_buf_delete(buf, { force = true })
+          return -- parser not installed, skip
+        end
+        local ctx, extra = detect_context(line, buf, 2, #line)
+        vim.api.nvim_buf_delete(buf, { force = true })
+        assert.equals("variable", ctx)
+        assert.equals("no", extra)
+      end)
+
+      it("returns 'variable_namespace' for an unclosed dotted ref in an @var value", function()
+        local line = "@x = {{GetUser.res"
+        local buf = block_buf({ "### ", line })
+        if not ts_query.is_available(buf) then
+          vim.api.nvim_buf_delete(buf, { force = true })
+          return -- parser not installed, skip
+        end
+        local ctx, extra = detect_context(line, buf, 2, #line)
+        vim.api.nvim_buf_delete(buf, { force = true })
+        assert.equals("variable_namespace", ctx)
+        assert.equals("GetUser", extra.prefix)
+        assert.equals("res", extra.partial)
+      end)
+
+      it("returns 'variable' inside a completed ref in an @var value", function()
+        local line = "@img = https://a/b.jpg?t={{now}}"
+        local buf = block_buf({ "### ", line })
+        if not ts_query.is_available(buf) then
+          vim.api.nvim_buf_delete(buf, { force = true })
+          return -- parser not installed, skip
+        end
+        local ctx, extra = detect_context(line, buf, 2, 29) -- cursor on "now"
+        vim.api.nvim_buf_delete(buf, { force = true })
+        assert.equals("variable", ctx)
+        assert.equals("now", extra)
+      end)
     end)
 
     describe("with broken parser (falls back to regex)", function()

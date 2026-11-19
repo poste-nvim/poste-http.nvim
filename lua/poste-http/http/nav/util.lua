@@ -369,7 +369,7 @@ end
 
 --- Shared resolver for aliased Lua-import references ("m.keypath" — in a
 --- {{var}}, in an @var value, or as an import_var_ref node). Every nav entry
---- (nav.ts identifier/variable/var_value/import_var_ref, nav.text @var)
+--- (nav.ts variable/var_value/import_var_ref, nav.text @var)
 --- used to carry its own copy of this dance and they had started to drift.
 --- @param buf number
 --- @param alias string  the import alias ("m" in {{m.keypath}})
@@ -377,7 +377,7 @@ end
 --- @param opts table|nil  { alias_half = bool } — cursor sits on the ALIAS
 ---   half of the reference: jump to the import line's alias instead of into
 ---   the file (nav.ts var_value/import_var_ref and nav.text @var semantics;
----   nav.ts identifier/variable never had it and pass nothing).
+---   nav.ts variable never had it and passes nothing).
 --- @return boolean  true when handled (jumped, or the failure was notified);
 ---   false when `alias` has no import directive in buf and the caller should
 ---   notify its own "not found" wording.

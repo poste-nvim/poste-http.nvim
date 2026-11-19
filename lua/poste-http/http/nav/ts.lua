@@ -64,24 +64,9 @@ function M.goto_definition()
 
   local node_type = node:type()
 
-  if node_type == "identifier" then
-    if ts_query.parent_of_type(node, "variable") then
-      local var_name = ts_query.node_text(node)
-      if not goto_var_definition(buf, var_name, cursor[1]) then
-        notify("Definition not found: " .. var_name, vim.log.levels.WARN)
-      end
-      return
-    end
-    -- a bare identifier outside a {{var}}: not a reference — fall through to
-    -- the generic handlers below
-  end
-
   if node_type == "variable" then
-    local identifier_node = node:named_child(0)
-    if not identifier_node then
-      return
-    end
-    local var_name = ts_query.node_text(identifier_node)
+    local var_name = ts_query.variable_name(node, buf)
+    if not var_name then return end
     if not goto_var_definition(buf, var_name, cursor[1]) then
       notify("Definition not found: " .. var_name, vim.log.levels.WARN)
     end
@@ -351,22 +336,12 @@ function M.goto_references()
   local symbol_name = nil
   local is_request = false
 
-  if node_type == "identifier" then
-    local variable = ts_query.parent_of_type(node, "variable")
-    if variable then
-      symbol_name = ts_query.node_text(node)
-    end
-  end
-
-  if not symbol_name and node_type == "variable" then
-    local identifier_node = node:named_child(0)
-    if identifier_node then
-      symbol_name = ts_query.node_text(identifier_node)
-    end
-  elseif not symbol_name and node_type == "request_name" then
+  if node_type == "variable" then
+    symbol_name = ts_query.variable_name(node, buf)
+  elseif node_type == "request_name" then
     symbol_name = ts_query.node_text(node)
     is_request = true
-  elseif not symbol_name and node_type == "var_name" then
+  elseif node_type == "var_name" then
     symbol_name = ts_query.node_text(node)
   end
 

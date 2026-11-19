@@ -588,22 +588,16 @@
   {
     "type": "var_value",
     "named": true,
-    "fields": {}
-  },
-  {
-    "type": "variable",
-    "named": true,
-    "fields": {
-      "name": {
-        "multiple": false,
-        "required": true,
-        "types": [
-          {
-            "type": "identifier",
-            "named": true
-          }
-        ]
-      }
+    "fields": {},
+    "children": {
+      "multiple": true,
+      "required": false,
+      "types": [
+        {
+          "type": "variable",
+          "named": true
+        }
+      ]
     }
   },
   {
@@ -630,10 +624,6 @@
           },
           {
             "type": "var_value",
-            "named": true
-          },
-          {
-            "type": "variable",
             "named": true
           }
         ]
@@ -712,10 +702,6 @@
   },
   {
     "type": "http_version",
-    "named": true
-  },
-  {
-    "type": "identifier",
     "named": true
   },
   {
@@ -843,11 +829,7 @@
     "named": true
   },
   {
-    "type": "{{",
-    "named": false
-  },
-  {
-    "type": "}}",
-    "named": false
+    "type": "variable",
+    "named": true
   }
 ]

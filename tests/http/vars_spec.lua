@@ -302,6 +302,42 @@ describe("resolver resolve() returns raw env shapes (display must stringify)", f
   end)
 end)
 
+describe("chained @var references", function()
+  it("expands refs embedded in another @var value, regardless of definition order", function()
+    local dir = vim.fn.tempname()
+    vim.fn.mkdir(dir, "p")
+    local env_path = dir .. "/env.json"
+    local f = io.open(env_path, "w")
+    f:write('{"dev": {"base": "https://cdn.example.com", "now": "2026-11-19"}}')
+    f:close()
+
+    local resolver = vars.build_resolver_from_state({
+      lines = {
+        "@wrapped = {{sourceImgUrl}}&h=2",
+        "@sourceImgUrl = {{base}}/img.jpg?now={{now}}",
+        "### Use it",
+        "GET {{wrapped}}",
+      },
+      file_path = dir .. "/req.http",
+      env_name = "dev",
+    })
+    assert.equals(
+      "https://cdn.example.com/img.jpg?now=2026-11-19",
+      resolver:substitute("{{sourceImgUrl}}"))
+    assert.equals(
+      "https://cdn.example.com/img.jpg?now=2026-11-19&h=2",
+      resolver:substitute("{{wrapped}}"))
+
+    pcall(vim.fn.delete, dir, "rf")
+  end)
+
+  it("leaves a reference cycle literal instead of looping", function()
+    local resolver = vars.new()
+    resolver.file_vars = { a = "{{b}}", b = "{{a}}" }
+    assert.equals("{{a}}", resolver:substitute("{{a}}"))
+  end)
+end)
+
 describe("hostile env.json / var-name shapes (2026-10-06 round)", function()
   local dir, env_path
 

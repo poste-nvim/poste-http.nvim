@@ -411,3 +411,32 @@ describe("nav.ts.goto_definition on {{var}} references (identifier shape)", func
     teardown()
   end)
 end)
+
+describe("nav.ts.goto_definition on {{var}} inside an @var value", function()
+  it("gd on a ref embedded in another @var value lands on the @ definition", function()
+    local ts_query = require("poste-http.http.ts_query")
+    local lines = {
+      "@now = 2026-11-19",
+      "@img = https://cdn.example.com/a.jpg?t={{now}}",
+      "",
+      "### Use",
+      "GET {{img}}",
+    }
+    local buf = vim.api.nvim_create_buf(true, true)
+    vim.api.nvim_buf_set_name(buf, vim.fn.tempname() .. ".http")
+    vim.api.nvim_buf_set_lines(buf, 0, -1, false, lines)
+    vim.api.nvim_set_current_buf(buf)
+    vim.bo[buf].filetype = "poste_http"
+    if not ts_query.is_available(buf) then
+      vim.api.nvim_buf_delete(buf, { force = true })
+      return -- parser not installed, skip
+    end
+    vim.treesitter.start(buf, "poste_http")
+    vim.api.nvim_win_set_cursor(0, { 2, (lines[2]:find("now", 1, true) or 1) - 1 })
+    require("poste-http.http.nav.ts").goto_definition()
+    local cursor = vim.api.nvim_win_get_cursor(0)
+    pcall(vim.api.nvim_buf_delete, buf, { force = true })
+    pcall(vim.cmd, "bwipeout!")
+    assert.equals(1, cursor[1], "expected the '@now =' definition line")
+  end)
+end)

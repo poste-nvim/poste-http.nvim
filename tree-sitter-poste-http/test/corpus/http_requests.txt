@@ -115,10 +115,8 @@ GET {{base_url}}/users/{{user_id}}
       (method_get))
     (url
       (url_path
-        (variable
-          (identifier))
-        (variable
-          (identifier))))))
+        (variable)
+        (variable)))))
 
 ================================================================================
 Headers
@@ -139,16 +137,14 @@ Content-Type: application/json
   (header
     (header_key)
     (header_value
-      (variable
-        (identifier))))
+      (variable)))
   (header
     (header_key)
     (header_value)))
 
-
 ================================================================================
 POST with JSON body
-===============================================================================
+================================================================================
 
 ### Create user
 POST https://api.example.com/users
@@ -441,6 +437,7 @@ Content-Type: text/plain
       (multipart_content_type_value))
     (file_upload_token))
   (multipart_boundary))
+
 ===============================================================================
 POST with URL-encoded form body
 ===============================================================================
@@ -492,8 +489,7 @@ name={{name}}&age={{age}}&city=NewYork
       (method_post))
     (url
       (url_path
-        (variable
-          (identifier)))))
+        (variable))))
   (header
     (header_key)
     (header_value))
@@ -554,8 +550,7 @@ name={{name}}
       (method_post))
     (url
       (url_path
-        (variable
-          (identifier)))))
+        (variable))))
   (header
     (header_key)
     (header_value))
@@ -588,9 +583,7 @@ Prompt variable with nested brackets (jq syntax)
   (prompt_variable
     (prompt_name)
     (prompt_options
-      (variable
-        (identifier)))))
-
+      (variable))))
 
 ================================================================================
 URL with query parameters
@@ -621,8 +614,7 @@ GET https://api.example.com/search?q=hello&page=1&limit={{limit}}
           (query_param
             (query_key)
             (query_value
-              (variable
-                (identifier)))))))))
+              (variable))))))))
 
 ================================================================================
 URL with query parameter - empty value
@@ -836,6 +828,39 @@ POST https://api.example.com/b
     (url
       (url_path)))
   (json_body))
+
+================================================================================
+Variable definition with embedded references
+================================================================================
+
+@sourceImgUrl = https://a/b.jpg?now={{now}}
+@endpoint = {{base}}/users
+@both = {{a}}{{b}}
+@literal = a{b}c
+
+--------------------------------------------------------------------------------
+
+(document
+  (variable_definition
+    (var_name)
+    (var_assign)
+    (var_value
+      (variable)))
+  (variable_definition
+    (var_name)
+    (var_assign)
+    (var_value
+      (variable)))
+  (variable_definition
+    (var_name)
+    (var_assign)
+    (var_value
+      (variable)
+      (variable)))
+  (variable_definition
+    (var_name)
+    (var_assign)
+    (var_value)))
 
 ================================================================================
 Single-line JSON body followed directly by the next separator

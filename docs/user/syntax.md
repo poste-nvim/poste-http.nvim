@@ -73,6 +73,8 @@ GET {{base_url}}/users?limit={{page_size}}
 - Variable name: `@` prefix followed by `\w+` (alphanumeric + underscore)
 - Spaces around `=` are optional
 - Values can be empty strings
+- Values may embed `{{var}}` references (`@img = {{base}}/a.jpg?t={{now}}`);
+  chains are expanded iteratively, and a cycle stays literal
 - Block-level variables override file-level variables with the same name
 
 ### 2.3 Request Block Separator

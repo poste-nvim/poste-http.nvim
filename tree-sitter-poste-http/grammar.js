@@ -124,15 +124,19 @@ module.exports = grammar({
       $.variable,
     )),
 
-    variable: $ => seq(
+    // A single token: only a CLOSED {{name}} is a reference. While the
+    // closing }} is still being typed the lexer falls back to the literal
+    // brace tokens inside var_value / the surrounding context, so the rest
+    // of the line keeps parsing instead of collapsing into an ERROR node.
+    // The name never spans lines (a greedy cross-line pattern used to
+    // swallow the whole rest of the file into one ERROR node).
+    variable: $ => token(seq(
       '{{',
       optional(WS),
-      field('name', $.identifier),
+      /[^}\r\n]+(?:}[^}\r\n]+)*/,
       optional(WS),
       '}}',
-    ),
-
-    identifier: $ => /[^}]+(?:}[^}]+)*/,
+    )),
 
     http_version: $ => /HTTP\/\d+(?:\.\d+)?/i,
 
@@ -160,7 +164,7 @@ module.exports = grammar({
         optional(WS),
         optional($.var_assign),
         optional(WS),
-        field('value', choice($.variable, $.import_var_ref, $.var_value)),
+        field('value', choice($.import_var_ref, $.var_value)),
       )),
       NL,
     ),
@@ -169,14 +173,23 @@ module.exports = grammar({
 
     var_assign: $ => '=',
 
+    // Plain value with embedded {{refs}} (`@url = {{base}}/x?t={{now}}`).
+    // The first unit is either a reference or exactly ONE non-`{` character:
+    // the single-char start keeps import_var_ref winning the longest-match
+    // tie for `@var = alias.keypath`. `/[{}]/` keeps braces that do not open
+    // a valid `{{name}}` literal instead of turning the line into an ERROR.
     var_value: $ => seq(
-      /[^\{]/,
-      /[^\n]*/,
+      choice($.variable, /[^\n{]/),
+      repeat(choice(
+        /[^\n{}]+/,
+        /[{}]/,
+        $.variable,
+      )),
     ),
 
     // Import variable reference: @var = alias.keypath
-    // Single token to avoid lexer conflict with var_value's opening regex.
-    // Sub-highlighting applied via Lua extmarks (treesitter.lua).
+    // Single token so it beats var_value's single-character opening token on
+    // longest match. Sub-highlighting applied via Lua extmarks (treesitter.lua).
     import_var_ref: $ => token(seq(
       /[a-zA-Z_][a-zA-Z0-9_]*/,
       repeat1(seq(

@@ -156,6 +156,18 @@ local function unclosed_variable_context(line_before_cursor)
   return nil
 end
 
+--- Same scan, refined into "variable_namespace" when the typed text already
+--- carries a dotted prefix (`{{Name.res`). Mirrors the regex fallback.
+local function unclosed_variable_completion(line_before_cursor)
+  local ctx, after_open = unclosed_variable_context(line_before_cursor)
+  if not ctx then return nil end
+  local prefix, partial = after_open:match("^(.-)%.([^.]*)$")
+  if prefix and prefix:match("^[%w_%.]+$") then
+    return "variable_namespace", { prefix = prefix, partial = partial }
+  end
+  return ctx, after_open
+end
+
 --- Detect if cursor is inside a pre/post script block via tree-sitter.
 --- cursor_line is 1-based, cursor_col is 0-based (nvim_win_get_cursor).
 local function ts_detect_script_context(buf, cursor_line, cursor_col)
@@ -204,6 +216,15 @@ local function ts_detect_context(line_before_cursor, buf, cursor_line, cursor_co
     return nil
   end
 
+  -- An @var line whose value has an unclosed {{ error-recovers as an ERROR
+  -- node (the braces stay literal), so there is no variable_definition /
+  -- variable node to dispatch on. Complete from the raw line instead, the
+  -- same way the regex fallback does.
+  if vim.trim(line_before_cursor):sub(1, 1) == "@" then
+    local var_ctx, var_extra = unclosed_variable_completion(line_before_cursor)
+    if var_ctx then return var_ctx, var_extra end
+  end
+
   local node_type = node:type()
   local parent = ts_query.parent_of_type(node,
     "request_line", "header", "variable", "variable_definition",
@@ -247,13 +268,7 @@ local function ts_detect_context(line_before_cursor, buf, cursor_line, cursor_co
   end
 
   if parent_type == "variable" then
-    local after
-    if node:type() == "identifier" then
-      after = ts_query.node_text(node, buf)
-    else
-      local identifier_node = node:named_child(0)
-      after = identifier_node and ts_query.node_text(identifier_node, buf) or ""
-    end
+    local after = ts_query.variable_name(node, buf) or ""
     local dot_pos = after:find("%.")
     if dot_pos then
       local prefix = after:sub(1, dot_pos - 1)

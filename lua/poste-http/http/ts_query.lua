@@ -69,6 +69,18 @@ function M.node_text(node, buf)
   return table.concat(parts, "\n")
 end
 
+--- Inner name of a `variable` node (`{{ name }}` → `name`). References are
+--- single tokens (a reference only exists once its `}}` is closed), so the
+--- node has no identifier child to read.
+--- @param node TSNode|nil
+--- @param buf number|nil
+--- @return string|nil
+function M.variable_name(node, buf)
+  if not node then return nil end
+  local text = M.node_text(node, buf)
+  return text:match("^{{%s*(.-)%s*}}$")
+end
+
 function M.parent_of_type(node, ...)
   local types = { ... }
   local type_set = {}
