@@ -12,35 +12,6 @@ local M = {}
 -- Variable and env collection for sandbox injection
 ---------------------------------------------------------------------------
 
---- Resolve {{var}} references iteratively within collected vars.
---- Same reference grammar as vars.lua: {{([^}]+)}} — names may start with
---- `_` or contain dashes, not just %w. The captured name is TRIMMED before
---- lookup, matching VarResolver:substitute — `@url = {{ base }}/u` must
---- resolve, not silently stay raw while the resolver layer substitutes it.
-local function resolve_var_refs(vars_table)
-  for _ = 1, 20 do
-    local changed = false
-    for k, v in pairs(vars_table) do
-      if type(v) == "string" then
-        local resolved = v:gsub("{{([^}]+)}}", function(ref)
-          local value = vars_table[vim.trim(ref)]
-          if value ~= nil then
-            changed = true
-            return tostring(value)
-          end
-          return "{{" .. ref .. "}}"
-        end)
-        if resolved ~= v then
-          vars_table[k] = resolved
-          changed = true
-        end
-      end
-    end
-    if not changed then break end
-  end
-  return vars_table
-end
-
 --- Find and read env.json, returning the current env's variables.
 --- @param env_name string|nil  Current env name (nil = use state.current_env)
 --- @param file_dir string|nil  Directory of the .http file being executed
@@ -76,7 +47,9 @@ local function read_env_vars(env_name, file_dir)
 end
 
 --- Collect all script-available variables: file-level vars, block-level vars,
---- and env vars. Block-level vars override file-level vars.
+--- and env vars. Block-level vars override file-level vars. Values are fully
+--- expanded through the same resolver layers as request substitution, so
+--- nested refs, env values and magic (`{{$timestamp}}`) resolve here too.
 --- @param content string     Full buffer content
 --- @param block_start number|nil  Start line of block (1-indexed)
 --- @param block_end number|nil    End line of block
@@ -88,17 +61,21 @@ function M.collect_script_variables(content, block_start, block_end, file_dir)
   local file_vars = vars.collect_file_vars(lines)
   local block_vars = block_start and vars.collect_block_vars(lines, block_start, block_end) or {}
 
-  local variables = {}
-  for k, v in pairs(file_vars) do
-    variables[k] = v
-  end
-  for k, v in pairs(block_vars) do
-    variables[k] = v
-  end
-
-  resolve_var_refs(variables)
-
   local env = read_env_vars(nil, file_dir)
+
+  local resolver = vars.new()
+  resolver.file_vars = file_vars
+  resolver.request_vars = block_vars
+  resolver.env = env
+
+  local variables = {}
+  local memo = {}
+  for k in pairs(file_vars) do
+    variables[k] = resolver:resolve_deep(k, memo)
+  end
+  for k in pairs(block_vars) do
+    variables[k] = resolver:resolve_deep(k, memo)
+  end
 
   return { variables = variables, env = env }
 end

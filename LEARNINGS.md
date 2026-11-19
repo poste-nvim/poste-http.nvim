@@ -674,3 +674,26 @@ lesson itself, so cite the source file that holds the fix, not the archive.
   (`import_exec.find_block_end_in_lines`); the rest stays until a real
   batch feels slow — splitting the remaining sites costs clarity for
   sub-100 ms.
+
+- 2026-11-19: a grammar that splits `@var` values at `{{` must only lex the
+  opening braces when the reference can close. With a structured
+  `variable: seq('{{', identifier, '}}')`, typing an unclosed `{{` inside a
+  value committed the lexer to a `variable`; error recovery then swallowed
+  the rest of the file (the name regex `[^}]` was greedy across newlines)
+  and even reparsed the next `###` line as the value. Making `{{name}}` a
+  single closed-only token — and excluding `\r\n` from the name — degrades
+  unclosed refs to literal braces, so the rest of the buffer keeps parsing.
+  Consequence: a reference has no identifier child; read the inner name
+  from the token text (`ts_query.variable_name`) in nav/completion.
+  See `tree-sitter-poste-http/grammar.js`, `lua/poste-http/http/ts_query.lua`,
+  `lua/poste-http/http/context_detector.lua`, `lua/poste-http/http/nav/ts.lua`.
+
+- 2026-11-19: script `variables.*` had a private one-pass expander that only
+  consulted @var definitions, so `@now = {{$timestamp}}` reached the sandbox
+  raw and `@img = ...?now={{now}}` embedded the literal placeholder — while
+  the request path resolved the same chain fine. Any second expander drifts
+  from `VarResolver`. `resolve_deep(name, memo)` now walks the same priority
+  layers (env + magic included) and memoizes per collection pass, so chains
+  share one magic draw regardless of definition order and cycles stay
+  literal. See `lua/poste-http/http/vars.lua`,
+  `lua/poste-http/http/scripts.lua`, `tests/http/scripts_vars_spec.lua`.

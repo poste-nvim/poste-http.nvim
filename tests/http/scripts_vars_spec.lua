@@ -105,6 +105,43 @@ describe("collect_script_variables", function()
     assert.equals('{"a": 1}', result.variables.payload)
   end)
 
+  it("expands magic vars and keeps a chain on one draw", function()
+    -- Regression: the script layer had its own one-pass expander that
+    -- only consulted @var definitions, so `@now = {{$timestamp}}` reached
+    -- the sandbox raw and `@img` embedded the literal placeholder.
+    buf = with_buf("/tmp/collect_vars_magic.http")
+    local content = table.concat({
+      "@now = {{$timestamp}}",
+      "@img = https://cdn.example.com/a.jpg?t={{now}}",
+      "",
+      "### Use",
+      "GET {{img}}",
+    }, "\n")
+
+    local result = scripts.collect_script_variables(content, 4, 5)
+    assert.truthy(result.variables.now:match("^%d+$"), "now must resolve to the magic timestamp")
+    assert.equals("https://cdn.example.com/a.jpg?t=" .. result.variables.now, result.variables.img)
+  end)
+
+  it("resolves env refs in variable values (same layers as request substitution)", function()
+    local env_dir = vim.fn.tempname()
+    vim.fn.mkdir(env_dir, "p")
+    local env_path = vim.fs.joinpath(env_dir, "env.json")
+    local f = io.open(env_path, "w")
+    f:write(vim.json.encode({ dev = { base = "https://env.example.com" } }))
+    f:close()
+
+    buf = with_buf("/tmp/other_dir/env_chain.http")
+    state.current_env = "dev"
+
+    local result = scripts.collect_script_variables(
+      "@img = {{base}}/a.jpg", 1, 1, env_dir)
+    assert.equals("https://env.example.com/a.jpg", result.variables.img)
+
+    os.remove(env_path)
+    vim.fn.delete(env_dir, "d")
+  end)
+
   it("reads env vars from the target file dir, not the current buffer", function()
     local env_dir = vim.fn.tempname()
     vim.fn.mkdir(env_dir, "p")

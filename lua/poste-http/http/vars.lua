@@ -26,12 +26,62 @@ local RESOLVE_LAYERS = {
   "import_params", "request_vars", "file_vars", "session_vars", "script_vars", "env",
 }
 
-function VarResolver:resolve(name)
+function VarResolver:_lookup_raw(name)
   for _, layer in ipairs(RESOLVE_LAYERS) do
     local v = self[layer][name]
-    if v ~= nil then return v end
+    if v ~= nil then return v, true end
   end
+  return nil, false
+end
+
+function VarResolver:resolve(name)
+  local v, found = self:_lookup_raw(name)
+  if found then return v end
   return self:_resolve_magic(name)
+end
+
+--- Fully expand one variable definition: nested `{{ref}}`s resolve through
+--- the same priority layers, so env values and magic (`{{$timestamp}}`) are
+--- expanded too. `memo` is shared across a collection pass, so a chain
+--- (`@now = {{$timestamp}}`, `@img = ...?t={{now}}`) resolves once,
+--- regardless of definition order, and both see the same magic draw.
+--- Cycles stay literal instead of looping.
+--- @param name string
+--- @param memo table|nil  shared { name = expanded_value }
+--- @param seen table|nil  cycle guard
+--- @return any
+function VarResolver:resolve_deep(name, memo, seen)
+  memo = memo or {}
+  seen = seen or {}
+  if memo[name] ~= nil then return memo[name] end
+  if seen[name] then return nil end
+
+  local raw, found = self:_lookup_raw(name)
+  if not found then
+    local magic = self:_resolve_magic(name)
+    memo[name] = magic
+    return magic
+  end
+  if type(raw) ~= "string" then
+    memo[name] = raw
+    return raw
+  end
+
+  seen[name] = true
+  local result = raw
+  for _ = 1, 20 do
+    -- `next_result`, not `next` — a local named `next` shadows the global.
+    local next_result = result:gsub("{{([^}]+)}}", function(var_name)
+      local v = self:resolve_deep(vim.trim(var_name), memo, seen)
+      if v ~= nil then return M.value_to_string(v) end
+      return "{{" .. var_name .. "}}"
+    end)
+    if next_result == result then break end
+    result = next_result
+  end
+  seen[name] = nil
+  memo[name] = result
+  return result
 end
 
 function VarResolver:_resolve_magic(name)
