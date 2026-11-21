@@ -7,6 +7,60 @@ The per-round review archives (`docs/dev/review-YYYY-MM-DD.md`,
 `docs/dev/code-review-*.md`) were removed — the entries below carry the
 lesson itself, so cite the source file that holds the fix, not the archive.
 
+- 2026-11-22: flat-flag-vs-tool-truth — a wrapper that shells out to a CLI
+  must be validated against that CLI, not against its own docs and tests. The
+  gRPC executor and the proto index both emitted `-proto-set`, grpcurl's flag
+  is `-protoset`; the spec asserted the wrong spelling, so the suite stayed
+  green while every `# @grpc-proto-set` request died with "flag provided but
+  not defined". Same round, same file: `parse_target` split the request line
+  at the FIRST slash, which cut `dns:///host:50051/pkg.Svc/M` into host
+  `dns:` and method `//host:50051/...`, and the tests only covered the
+  schemeless form. Rule: for every argv builder, run the real binary once
+  (`grpcurl -help`, `websocat --help`) before trusting a flag name, and test
+  each documented address form. See `lua/poste-http/http/executors/grpc.lua`,
+  `tests/http/executors_grpc_spec.lua`.
+
+- 2026-11-22: unbuffered-means-unbuffered — `stdout_buffered = false` also
+  applies to `stderr_buffered = false`, and a chunk boundary can land
+  mid-line in BOTH streams. The WebSocket executor reassembled stdout through
+  `util.line_splitter` but pushed stderr elements straight into a table, so a
+  diagnostics line split across reads became two fragments and
+  `status_text`'s "first stderr line" showed a half sentence. Same round: a
+  deadline stop jobstops the process, which exits 143, so every NORMAL
+  collection window logged `websocat exit code 143` as an ERROR. Rule: give
+  every unbuffered stream its own splitter and flush it on exit, and gate
+  exit-code logging on `not finished` (a stopped job is not a failure). See
+  `lua/poste-http/http/executors/websocket.lua`,
+  `lua/poste-http/http/ws_session.lua`.
+
+- 2026-11-22: query-text-is-not-the-capture-list — reading capture ids out of
+  the query STRING (`gmatch("@(%w+)")`) is wrong as soon as a capture appears
+  twice or a predicate mentions one: the scan counts predicate occurrences,
+  so ids shift and a `@name` match is reported under the previous capture's
+  name. `query.captures` is the parser's own 1-based list and already
+  deduplicates. The old code even had `captures[id] or captures[id + 1]`
+  fallbacks that hid the drift. Reproduced in nvim (a query with `(#eq? @m
+  "GET")` before `@nm` reported the second capture as `m`). See
+  `lua/poste-http/http/ts_query.lua`, `tests/http/ts_query_spec.lua`.
+
+- 2026-11-22: and-or-is-not-a-fallback — `x ~= "" and fnamemodify(x, ":h") or
+  getcwd()` never reaches getcwd: `:h` of `""` is `"."`, which is truthy, and
+  the whole expression returned a RELATIVE `"."` for anonymous buffers. 16
+  call sites carried the same line, so file-relative lookups (env.json,
+  `require("./x")`, `< body.json`) silently searched the process cwd. Rule: in
+  Lua, `and ... or default` only falls back on a falsy (nil/false) middle
+  value — use an explicit `if` when the sentinel is an empty string. See
+  `util.buf_dir`.
+
+- 2026-11-22: plain-find-vs-pattern — `line:find("[\n\r]")` compiles the
+  pattern on every call; a `plain = true` probe for "\n" and "\r" is ~30x
+  faster (100k clean lines: 30 ms → 0.9 ms) and is what the guard needs.
+  Adopting it did expose a real semantic trap: replacing `vim.split` with
+  `gmatch("[^\n]*")` adds an extra empty match after every separator and
+  yields nothing for `""` — 10 specs caught it. Rule: optimize the PROBE with
+  plain finds, keep the splitter's exact semantics. See
+  `buffer.sanitize_lines`.
+
 - 2026-10-28: test-mock-teardown — a mock that patches the REAL `vim.api`
   table in place cannot be undone by re-assigning the table reference:
   teardown's `vim.api = _originals.vim_api` restored the SAME (now-stubbed)
