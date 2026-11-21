@@ -243,6 +243,22 @@ describe("get_items_for_context", function()
       assert.is_nil(items)
     end)
 
+    -- Regression: completing right after a `.` has no partial word yet, and
+    -- the detector hands over nil — `partial:lower()` raised inside the
+    -- completion callback (no pcall around it), killing the whole source.
+    it("get_namespace_items tolerates a nil partial", function()
+      local ok, items = pcall(item_builder.get_namespace_items, "GetUser", nil, { "GetUser" })
+      assert.is_true(ok, tostring(items))
+      assert.is_true(#items > 0)
+    end)
+
+    it("get_namespace_items tolerates nil prefix and req_names", function()
+      local ok, items = pcall(item_builder.get_namespace_items, nil, "", { "GetUser" })
+      assert.is_true(ok, tostring(items))
+      assert.is_true(#items > 0, "a nil prefix navigates from the root")
+      assert.has_no_errors(function() item_builder.get_namespace_items("GetUser", "", nil) end)
+    end)
+
     it("namespace items have correct kind and sortText", function()
       local items = item_builder.get_namespace_items("GetUser", "", { "GetUser" })
 
@@ -356,6 +372,33 @@ describe("blink.cmp integration", function()
 
     -- Restore
     vim.bo.filetype = old_ft
+  end)
+
+  -- Regression: enabled() read `vim.bo.filetype` (the CURRENT buffer), so a
+  -- completion request for another window's .http buffer was rejected.
+  it("enabled() follows the requested buffer, not the focused one", function()
+    local http_buf = vim.api.nvim_create_buf(false, true)
+    vim.bo[http_buf].filetype = "poste_http"
+    -- A plain (non-.http) buffer in the focused window, so "current buffer"
+    -- and "requested buffer" genuinely disagree.
+    local plain_buf = vim.api.nvim_create_buf(false, true)
+    local win = vim.api.nvim_open_win(http_buf, false, {
+      relative = "editor", row = 1, col = 0, width = 20, height = 5,
+    })
+    vim.api.nvim_win_set_buf(0, plain_buf)
+
+    assert.is_true(completion:enabled({ bufnr = http_buf }),
+      "a non-focused poste_http buffer must still enable the source")
+    assert.is_false(completion:enabled({ bufnr = plain_buf }),
+      "the focused non-http buffer must not enable the source")
+
+    vim.api.nvim_win_close(win, true)
+    vim.api.nvim_buf_delete(http_buf, { force = true })
+    vim.api.nvim_buf_delete(plain_buf, { force = true })
+  end)
+
+  it("is_poste_http_buffer rejects an invalid buffer", function()
+    assert.is_false(completion.is_poste_http_buffer(999999))
   end)
 
   it("get_trigger_characters() returns expected characters", function()

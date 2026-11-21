@@ -119,9 +119,12 @@ function M.build_script_variable_items(line_text, buf, cursor_line)
   return items
 end
 
+--- Namespace tree of every request name in the file. `req_names` is
+--- optional (a buffer with no named requests has none); the empty tree is a
+--- valid namespace, so callers stay in one code path.
 local function build_namespace_tree(req_names)
   local tree = { _type = "ns", _children = {} }
-  for _, name in ipairs(req_names) do
+  for _, name in ipairs(req_names or {}) do
     local entry = { _type = "ns", _children = {} }
     local resp = { _type = "ns", _children = {} }
     resp._children["body"] = { _type = "leaf", _detail = "response body" }
@@ -153,9 +156,16 @@ local function navigate_namespace(tree, prefix)
 end
 
 --- Get namespace-aware completion items for a given prefix path.
---- @param prefix string  Namespace path (e.g. "GetUser" or "GetUser.response")
---- @param partial string  Partial query for filtering children
---- @param req_names table  List of request names
+---
+--- `prefix` and `partial` are both optional: completing right after a `.`
+--- has no partial word yet, and both detector paths can hand over nil
+--- (`after_open:match` yields nil for a trailing dot). `navigate_namespace`
+--- already returns the root for an empty prefix; `partial` is normalised
+--- here for the same reason instead of raising inside the completion
+--- callback, which has no pcall around it.
+--- @param prefix string|nil  Namespace path (e.g. "GetUser" or "GetUser.response")
+--- @param partial string|nil  Partial query for filtering children
+--- @param req_names table|nil  List of request names
 --- @return table|nil  Completion items or nil if prefix not found
 function M.get_namespace_items(prefix, partial, req_names)
   local tree = build_namespace_tree(req_names)
@@ -163,7 +173,7 @@ function M.get_namespace_items(prefix, partial, req_names)
   if not node or node._type ~= "ns" then return nil end
 
   local items = {}
-  local partial_lower = partial:lower()
+  local partial_lower = (partial or ""):lower()
   local KIND_MODULE = 9
 
   for child_name, child_node in pairs(node._children) do

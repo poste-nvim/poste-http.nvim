@@ -25,9 +25,28 @@ function M.new(opts, config)
   return self
 end
 
---- blink.cmp: whether this source is enabled for the current buffer.
-function M:enabled()
-  return vim.bo.filetype == "poste_http"
+--- Whether `buf` is a poste_http buffer.
+---
+--- Always ask about the buffer being completed, never about the current
+--- window's buffer: `vim.bo.filetype` reads the LATTER, so triggering
+--- completion in a window that is not the :poste_http one (a split with the
+--- .http file in the other window, a floating prompt) disabled the source
+--- for a perfectly valid buffer. Shared by both engine adapters so the two
+--- enable checks cannot drift.
+--- @param buf number|nil  defaults to the current buffer
+--- @return boolean
+local function is_poste_http_buffer(buf)
+  buf = buf or vim.api.nvim_get_current_buf()
+  if not vim.api.nvim_buf_is_valid(buf) then return false end
+  return vim.bo[buf].filetype == "poste_http"
+end
+M.is_poste_http_buffer = is_poste_http_buffer
+
+--- blink.cmp: whether this source is enabled for the buffer being completed.
+--- blink passes its context (`ctx.bufnr`); fall back to the current buffer
+--- for engine versions that call this without one.
+function M:enabled(ctx)
+  return is_poste_http_buffer(type(ctx) == "table" and ctx.bufnr or nil)
 end
 
 --- blink.cmp: trigger characters that activate this source.
@@ -97,16 +116,21 @@ function source:get_debug_name()
   return "poste"
 end
 
+--- nvim-cmp calls this with no arguments, so the current buffer is all it
+--- can mean here; the per-request check happens in complete() below.
 function source:is_available()
-  return vim.bo.filetype == "poste_http"
+  return is_poste_http_buffer()
 end
 
 function source:complete(request, callback)
   local line = request.context.cursor_before_line
   local col = request.offset
   local line_before_cursor = line:sub(1, col - 1)
-  local buf = vim.api.nvim_get_current_buf()
-  local cursor = vim.api.nvim_win_get_cursor(0)
+  -- request.context carries the buffer/cursor being completed; reading the
+  -- current window instead mixed the two up whenever completion ran for a
+  -- buffer that was not the focused one.
+  local buf = request.context.bufnr or vim.api.nvim_get_current_buf()
+  local cursor = request.context.cursor or vim.api.nvim_win_get_cursor(0)
   local cursor_line = cursor[1]
 
   local items = item_builder.get_items_for_context(line_before_cursor, buf, cursor_line, col - 1)
