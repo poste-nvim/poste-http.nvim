@@ -17,6 +17,9 @@
 local M = {}
 local state = require("poste-http.state")
 local util = require("poste-http.util")
+-- Sibling executor: batch and interactive (ws_session) paths share the
+-- external-binary check through the dispatch module.
+local executors = require("poste-http.http.executors")
 
 local uv = vim.uv or vim.loop
 
@@ -162,9 +165,9 @@ function M.run(req, callback)
     return
   end
 
-  if vim.fn.executable("websocat") ~= 1 then
-    callback(error_response(req,
-      "websocat executable not found — install it (e.g. `brew install websocat` or `cargo install websocat`) to run WEBSOCKET requests"))
+  local ok_bin, missing = executors.check_binary("websocat", "WEBSOCKET")
+  if not ok_bin then
+    callback(error_response(req, missing))
     return
   end
 
@@ -180,9 +183,13 @@ function M.run(req, callback)
     .. string.format(" (wait %dms, %d outgoing frames)", wait_ms, #outgoing))
 
   local stdout_buf, stderr_buf = {}, {}
-  -- A frame can be split across multiple unbuffered stdout chunks; only
-  -- complete lines go into stdout_buf (see util.line_splitter).
+  -- Honestly unbuffered, so a chunk boundary can land mid-line. Both streams
+  -- go through a splitter: only complete lines are recorded, and the trailing
+  -- fragment is flushed when the job exits. (stderr used to be pushed
+  -- element-by-element, which split a multi-chunk diagnostics line and made
+  -- `status_text`'s "first stderr line" a fragment.)
   local splitter = util.line_splitter()
+  local stderr_splitter = util.line_splitter()
   local start_hires = uv.hrtime()
   local timer
   local job_id
@@ -192,6 +199,12 @@ function M.run(req, callback)
     if vim.trim(line) ~= "" then
       table.insert(stdout_buf, line)
     end
+  end
+
+  local function collect_stderr_line(line)
+    -- Keep blank stderr lines out, like the stdout side; a trailing empty
+    -- element is the job's EOF marker, not a line.
+    table.insert(stderr_buf, line)
   end
 
   local function finish(response, stop_job)
@@ -216,17 +229,18 @@ function M.run(req, callback)
       splitter.feed(data, collect_line)
     end,
     on_stderr = function(_, data)
-      data = util.ensure_job_data(data)
-      for _, l in ipairs(data) do
-        table.insert(stderr_buf, l)
-      end
+      stderr_splitter.feed(data, collect_stderr_line)
     end,
     on_exit = function(_, exit_code)
       vim.schedule(function()
-        if exit_code ~= 0 then
+        -- A deadline stop (or a user close) ends the job with SIGTERM, so a
+        -- nonzero exit code here is expected and must not log as an ERROR:
+        -- every normal collection window used to leave one behind.
+        if exit_code ~= 0 and not finished then
           state.log("ERROR", string.format("websocat exit code %d", exit_code))
         end
         splitter.flush(collect_line)
+        stderr_splitter.flush(collect_stderr_line)
         finish(M.build_response(req, stdout_buf, stderr_buf, exit_code, {
           deadline_reached = false,
           latency_ms = math.floor((uv.hrtime() - start_hires) / 1e6),
@@ -250,6 +264,7 @@ function M.run(req, callback)
   timer = uv.new_timer()
   timer:start(wait_ms, 0, vim.schedule_wrap(function()
     splitter.flush(collect_line)
+    stderr_splitter.flush(collect_stderr_line)
     finish(M.build_response(req, stdout_buf, stderr_buf, 0, {
       deadline_reached = true,
       latency_ms = math.floor((uv.hrtime() - start_hires) / 1e6),

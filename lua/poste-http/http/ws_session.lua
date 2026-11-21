@@ -14,6 +14,8 @@ local M = {}
 local state = require("poste-http.state")
 local util = require("poste-http.util")
 local executor = require("poste-http.http.executors.websocket")
+-- Shared external-binary check (the same helper the batch path uses).
+local executors = require("poste-http.http.executors")
 local notify = require("poste-http.ui.notify").notify
 
 local uv = vim.uv or vim.loop
@@ -74,7 +76,12 @@ local function finalize(session, exit_code, close_reason)
       end
     end)
   end
-  session.callback(executor.build_response(session.req, session.stdout_buf, session.stderr_buf,
+  if session.stderr_splitter then
+    session.stderr_splitter.flush(function(line)
+      table.insert(session.stderr_buf, line)
+    end)
+  end
+  session.callback(executor.build_response(session.req, nil, session.stderr_buf,
     exit_code, {
       frames = session.frames,
       deadline_reached = false,
@@ -86,7 +93,7 @@ end
 local function progress(session)
   if session.finished then return end
   if session.req.on_progress then
-    session.req.on_progress(executor.build_response(session.req, session.stdout_buf, session.stderr_buf,
+    session.req.on_progress(executor.build_response(session.req, nil, session.stderr_buf,
       0, {
         frames = session.frames,
         deadline_reached = true,
@@ -123,9 +130,9 @@ function M.start(req, callback)
       "Another WebSocket session is live — close it first (press `c` in the Msgs tab)"))
     return
   end
-  if vim.fn.executable("websocat") ~= 1 then
-    callback(executor.error_response(req,
-      "websocat executable not found — install it (e.g. `brew install websocat` or `cargo install websocat`) to run WEBSOCKET requests"))
+  local ok_bin, missing = executors.check_binary("websocat", "WEBSOCKET")
+  if not ok_bin then
+    callback(executor.error_response(req, missing))
     return
   end
 
@@ -142,7 +149,9 @@ function M.start(req, callback)
     req = req,
     callback = callback,
     frames = { sent = {}, received = {} },
-    stdout_buf = {},
+    -- No stdout accumulator: interactive frames live in `frames`, and
+    -- build_response reads `stdout` only when `opts.frames` is absent (never
+    -- here). A dead field here used to look like a second output source.
     stderr_buf = {},
     start_hires = uv.hrtime(),
     finished = false,
@@ -150,8 +159,10 @@ function M.start(req, callback)
   -- websocat frames arrive as stdin-style lines; a frame can be split
   -- across multiple unbuffered stdout chunks, so reassemble before
   -- recording (see util.line_splitter). finalize() flushes any trailing
-  -- partial line when the session ends.
+  -- partial line when the session ends. stderr gets its own splitter: it is
+  -- unbuffered too, so diagnostics lines can straddle chunk boundaries.
   session.splitter = util.line_splitter()
+  session.stderr_splitter = util.line_splitter()
 
   session.job_id = vim.fn.jobstart(args, {
     -- Unbuffered so inbound frames stream as they arrive.
@@ -168,13 +179,15 @@ function M.start(req, callback)
     end,
     on_stderr = function(_, data)
       if session.finished then return end
-      data = util.ensure_job_data(data)
-      for _, l in ipairs(data) do
-        table.insert(session.stderr_buf, l)
-      end
+      session.stderr_splitter.feed(data, function(line)
+        table.insert(session.stderr_buf, line)
+      end)
     end,
     on_exit = function(_, exit_code)
-      if exit_code ~= 0 then
+      -- finalize() (user close, wipeout) already stopped the job, and a
+      -- stopped job exits 143: only a still-running session's nonzero exit
+      -- is a real failure worth an ERROR line.
+      if exit_code ~= 0 and not session.finished then
         state.log("ERROR", string.format("websocat exit code %d", exit_code))
       end
       finalize(session, exit_code)

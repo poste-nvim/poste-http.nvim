@@ -39,4 +39,32 @@ function M.run(req, callback)
   M.get(req.method).run(req, callback)
 end
 
+-- Install hint per external binary, phrased once. websocat backs both the
+-- batch (WEBSOCKET) and interactive (ws_session) paths, so the two used to
+-- carry the same sentence verbatim; a changed hint (a new package manager, a
+-- corrected command) had to be edited in two places or they drifted.
+local INSTALL_HINTS = {
+  grpcurl = "`go install github.com/fullstorydev/grpcurl/cmd/grpcurl@latest` or `brew install grpcurl`",
+  websocat = "`brew install websocat` or `cargo install websocat`",
+}
+
+--- User-facing reason line for a missing external binary.
+--- @param bin string  executable name, e.g. "grpcurl"
+--- @param protocol string  request-line protocol that needs it
+--- @return string
+function M.missing_binary_message(bin, protocol)
+  local hint = INSTALL_HINTS[bin] or ("install `" .. bin .. "`")
+  return string.format("%s executable not found — install it (e.g. %s) to run %s requests",
+    bin, hint, protocol)
+end
+
+--- Whether `bin` is on PATH, plus the reason line to show when it is not.
+--- @param bin string
+--- @param protocol string
+--- @return boolean ok, string|nil message
+function M.check_binary(bin, protocol)
+  if vim.fn.executable(bin) == 1 then return true, nil end
+  return false, M.missing_binary_message(bin, protocol)
+end
+
 return M

@@ -104,3 +104,47 @@ describe("executors.http", function()
     assert.equals(cb, captured_cb)
   end)
 end)
+
+describe("executors.check_binary", function()
+  local orig_executable
+
+  before_each(function()
+    orig_executable = vim.fn.executable
+  end)
+
+  after_each(function()
+    vim.fn.executable = orig_executable
+  end)
+
+  -- The install hint for websocat lived verbatim in two places (batch
+  -- executor + interactive session) and could drift; it is now one table.
+  it("reports a missing binary with an install hint naming it", function()
+    vim.fn.executable = function() return 0 end
+    local ok, msg = executors.check_binary("websocat", "WEBSOCKET")
+    assert.is_false(ok)
+    assert.matches("websocat executable not found", msg)
+    assert.matches("brew install websocat", msg)
+    assert.matches("WEBSOCKET requests", msg)
+  end)
+
+  it("reports grpcurl's own hint", function()
+    vim.fn.executable = function() return 0 end
+    local ok, msg = executors.check_binary("grpcurl", "GRPC")
+    assert.is_false(ok)
+    assert.matches("brew install grpcurl", msg)
+    assert.matches("GRPC requests", msg)
+  end)
+
+  it("passes without a message when the binary exists", function()
+    vim.fn.executable = function() return 1 end
+    local ok, msg = executors.check_binary("websocat", "WEBSOCKET")
+    assert.is_true(ok)
+    assert.is_nil(msg)
+  end)
+
+  it("falls back to a generic hint for an unknown binary", function()
+    vim.fn.executable = function() return 0 end
+    local _, msg = executors.check_binary("somebinary", "FOO")
+    assert.matches("install `somebinary`", msg)
+  end)
+end)

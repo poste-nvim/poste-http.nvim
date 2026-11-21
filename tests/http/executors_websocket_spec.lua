@@ -243,6 +243,46 @@ describe("websocket.run", function()
       "a line split across chunks must not become multiple frames")
   end)
 
+  it("reassembles a stderr line split across chunks instead of fragmenting it", function()
+    local responses = {}
+    ws.run({ url = "wss://x", headers = {}, body = "", wait_ms = 10 },
+      function(r) table.insert(responses, r) end)
+    captured_opts.on_stderr(777, { 'websocat: Connection ref' }, nil)
+    captured_opts.on_stderr(777, { 'used by peer', '' }, nil)
+    captured_opts.on_exit(777, 1)
+    vim.wait(200, function() return #responses > 0 end)
+
+    assert.equals(1, #responses)
+    assert.equals("websocat: Connection refused by peer", responses[1].metadata.verbose,
+      "a diagnostics line split across chunks must be joined, not truncated")
+    -- status_text takes the FIRST stderr line; a fragment would show as a
+    -- mangled half-sentence in the response panel.
+    assert.equals("websocat: Connection refused by peer", responses[1].status_text)
+  end)
+
+  it("does not log exit-code ERROR noise when the deadline stopped the job", function()
+    local state_mod = require("poste-http.state")
+    local responses, logs = {}, {}
+    local orig_log = state_mod.log
+    state_mod.log = function(level, msg) logs[#logs + 1] = { level = level, msg = msg } end
+    local ok, err = pcall(function()
+      ws.run({ url = "wss://x", headers = {}, body = "", wait_ms = 1 },
+        function(r) table.insert(responses, r) end)
+      -- Let the deadline timer fire: it jobstops the process, which exits
+      -- with SIGTERM (143) shortly after.
+      vim.wait(300, function() return #responses > 0 end)
+      captured_opts.on_exit(777, 143)
+      vim.wait(100)
+    end)
+    state_mod.log = orig_log
+    assert.is_true(ok, tostring(err))
+    assert.equals(1, #responses, "the deadline must settle the request exactly once")
+    for _, entry in ipairs(logs) do
+      assert.is_false(entry.level == "ERROR" and tostring(entry.msg):find("exit code") ~= nil,
+        "a deadline-stop must not be reported as an executor failure: " .. tostring(entry.msg))
+    end
+  end)
+
   it("routes # @ws-interactive to the interactive session", function()
     local calls = {}
     local session_mod = {
