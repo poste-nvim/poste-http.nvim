@@ -95,6 +95,7 @@ ends.
 | `]` | `next_response` | Next response (multi-response mode) |
 | `[` | `prev_response` | Previous response (multi-response mode) |
 | `K` | `image_preview` | Inline image preview; fallback to external viewer |
+| `gd` | `open_file` | Open the saved file of a binary / large-text response in the system viewer (only on the rendered path line) |
 | `a` | `ask_ai` | Ask the AI about this response / errors (needs poste-ai.nvim) |
 | `<leader>j` | `json_filter` | Interactive jq filter |
 | `<leader>jc` | `json_restore` | Restore original JSON |
@@ -138,6 +139,7 @@ require("poste-http").setup({
     },
     http_response = {
       image_preview = false,
+      open_file = false, -- no gd on response path lines
     },
   },
 })
@@ -207,6 +209,7 @@ require("poste-http").setup({
       json_toggle_raw = "<leader>jr",
       json_outline = "<leader>jo",
       image_preview = "K",
+      open_file = "gd",
       ask_ai = "a",
     },
     http_history = {

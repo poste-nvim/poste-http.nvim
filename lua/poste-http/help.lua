@@ -46,6 +46,7 @@ local DESCRIPTIONS = {
     json_toggle_raw = "Toggle raw/pretty JSON",
     json_outline = "Toggle JSON key outline",
     image_preview = "Render image inline or open externally",
+    open_file = "Open the saved response file in the system viewer",
     ws_send = "Send a message on the live WebSocket session",
     ws_close = "Close the live WebSocket session",
   },

@@ -264,3 +264,177 @@ describe("sanitize_lines", function()
     end)
   end)
 end)
+
+describe("response keymaps", function()
+  local buffer_mod = require("poste-http.http.buffer")
+  local state = require("poste-http.state")
+  local buf
+
+  before_each(function()
+    buf = vim.api.nvim_create_buf(false, true)
+  end)
+
+  after_each(function()
+    state.config.keymaps.http_response.open_file = nil
+    pcall(vim.api.nvim_buf_delete, buf, { force = true })
+  end)
+
+  local function has_lhs(lhs)
+    for _, m in ipairs(vim.api.nvim_buf_get_keymap(buf, "n")) do
+      if m.lhs == lhs then return true end
+    end
+    return false
+  end
+
+  -- Regression: `gd` was a hand-rolled vim.keymap.set, so unlike every other
+  -- response key it ignored the keymaps.http_response config (it could be
+  -- neither remapped nor disabled).
+  it("maps open_file to gd by default", function()
+    buffer_mod.setup_keymaps(buf)
+    assert.is_true(has_lhs("gd"))
+  end)
+
+  it("honours a remapped open_file key", function()
+    state.config.keymaps.http_response.open_file = "gF"
+    buffer_mod.setup_keymaps(buf)
+    assert.is_true(has_lhs("gF"))
+    assert.is_false(has_lhs("gd"))
+  end)
+
+  it("drops open_file entirely when disabled", function()
+    state.config.keymaps.http_response.open_file = false
+    buffer_mod.setup_keymaps(buf)
+    assert.is_false(has_lhs("gd"))
+    assert.is_false(has_lhs("gF"))
+  end)
+end)
+
+describe("rerun keymap", function()
+  local buffer_mod = require("poste-http.http.buffer")
+  local state = require("poste-http.state")
+  local bufs = {}
+
+  before_each(function()
+    bufs = {}
+  end)
+
+  after_each(function()
+    for _, b in ipairs(bufs) do pcall(vim.api.nvim_buf_delete, b, { force = true }) end
+    state.last_request = nil
+  end)
+
+  --- Run the buffer-local `r` mapping's callback (nvim_buf_get_keymap does
+  --- not expose Lua callbacks, so drive the handler captured at setup).
+  local function press_rerun(buf)
+    local captured
+    local keymaps = require("poste-http.ui.keymaps")
+    local orig = keymaps.register
+    keymaps.register = function(bufnr, section, action, default, handler, opts)
+      if section == "http_response" and action == "rerun" then captured = handler end
+      return orig(bufnr, section, action, default, handler, opts)
+    end
+    buffer_mod.setup_keymaps(buf)
+    keymaps.register = orig
+    assert.is_not_nil(captured, "rerun must be registered through ui/keymaps")
+    return captured
+  end
+
+  -- Regression: the recorded line was applied with a pcall that swallowed the
+  -- out-of-range error, so after deleting lines above the request `r` re-ran
+  -- whatever request sat under the (unchanged) cursor instead of this one.
+  it("clamps a stale line number instead of leaving the cursor elsewhere", function()
+    local src = vim.api.nvim_create_buf(false, true)
+    bufs[#bufs + 1] = src
+    vim.api.nvim_buf_set_lines(src, 0, -1, false, {
+      "### a", "GET https://example.com/a", "### b", "GET https://example.com/b",
+    })
+    vim.api.nvim_set_current_buf(src)
+
+    local resp = vim.api.nvim_create_buf(false, true)
+    bufs[#bufs + 1] = resp
+    local rerun = press_rerun(resp)
+    state.last_request = { buf = src, line = 4 }
+
+    -- Two lines disappear above the recorded position, so line 4 is past EOF.
+    vim.api.nvim_buf_set_lines(src, 0, 2, false, {})
+
+    local moved_to
+    local http = require("poste-http")
+    local orig_run = http.run_request
+    http.run_request = function() moved_to = vim.api.nvim_win_get_cursor(0)[1] end
+    local ok, err = pcall(rerun)
+    http.run_request = orig_run
+
+    assert.is_true(ok, tostring(err))
+    assert.is_not_nil(moved_to, "r must still re-run")
+    -- The stale 4 must become the last existing line, not silently stay 1
+    -- (which is what the swallowing pcall used to leave behind).
+    assert.equals(vim.api.nvim_buf_line_count(src), moved_to)
+  end)
+end)
+
+describe("sanitize_lines fast path", function()
+  local buffer_mod = require("poste-http.http.buffer")
+
+  -- The clean-line probe switched from the pattern "[\n\r]" to plain finds
+  -- (Lua recompiles a pattern on every call). The split semantics must be
+  -- unchanged: an empty entry, a bare "\n", and CRLF all still split.
+  it("keeps an empty string as one empty line", function()
+    assert.same({ "" }, buffer_mod.sanitize_lines({ "" }))
+  end)
+
+  it("splits a bare newline into two empty lines", function()
+    assert.same({ "", "" }, buffer_mod.sanitize_lines({ "\n" }))
+  end)
+
+  it("splits a trailing newline without inventing an extra entry", function()
+    assert.same({ "a", "b", "" }, buffer_mod.sanitize_lines({ "a\nb\n" }))
+  end)
+
+  it("normalizes CRLF and lone CR", function()
+    assert.same({ "a", "b", "c" }, buffer_mod.sanitize_lines({ "a\r\nb\rc" }))
+  end)
+
+  it("leaves clean lines untouched and unaliased", function()
+    local lines = { "one", "two" }
+    local out = buffer_mod.sanitize_lines(lines)
+    assert.same(lines, out)
+    assert.are_not.equal(lines, out, "must build a new table")
+  end)
+
+  it("keeps a wide (CJK) line intact on the fast path", function()
+    assert.same({ "中文内容" }, buffer_mod.sanitize_lines({ "中文内容" }))
+  end)
+end)
+
+describe("render_buffer cursor handling", function()
+  local buffer_mod = require("poste-http.http.buffer")
+
+  after_each(function()
+    -- Close the split render_buffer opened, so later specs are unaffected.
+    local win = buffer_mod.get_response_win()
+    if win then pcall(vim.api.nvim_win_close, win, true) end
+  end)
+
+  -- Regression: every render jumped to line 1, so paging through a long
+  -- verbose/body view and pressing a tab key (which re-renders) lost the
+  -- reading position.
+  it("keeps the cursor position when re-rendering the same buffer", function()
+    local lines = {}
+    for i = 1, 200 do lines[i] = "line " .. i end
+    buffer_mod.render_buffer(lines, "text")
+    local win = buffer_mod.get_response_win()
+    assert.is_not_nil(win)
+
+    vim.api.nvim_win_set_cursor(win, { 120, 0 })
+    buffer_mod.render_buffer(lines, "text")
+    assert.equals(120, vim.api.nvim_win_get_cursor(win)[1],
+      "re-rendering must not rewind the reading position")
+  end)
+
+  it("starts at the top for a fresh response buffer", function()
+    buffer_mod.render_buffer({ "a", "b", "c" }, "text")
+    local win = buffer_mod.get_response_win()
+    assert.equals(1, vim.api.nvim_win_get_cursor(win)[1])
+  end)
+end)

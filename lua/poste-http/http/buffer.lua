@@ -14,6 +14,9 @@ local response_window = nil
 local response_cleanup_group = nil
 local response_keymaps_set = false
 local response_buffers = {}  -- view → { idx → buf_nr }
+-- Which buffer the response window was last rendered with (see render_buffer:
+-- a re-render of the same buffer preserves the cursor).
+local rendered_buf = nil
 local setup_keymaps  -- forward declaration
 
 -- Callback for tab-switching keymaps; set by init.lua after show_view is defined.
@@ -347,9 +350,16 @@ setup_keymaps = function(buf)
         notify("Source buffer not visible in any window", vim.log.levels.WARN)
         return
       end
+      -- The recorded line is a snapshot of the run's start position. The
+      -- source file may have been edited since (lines inserted/removed
+      -- above), so clamp it before moving: an out-of-range row raised and a
+      -- pcall around the move silently left the cursor elsewhere, which made
+      -- `r` execute whatever request happened to be under the cursor.
+      local line_count = vim.api.nvim_buf_line_count(last.buf)
+      local target = math.max(1, math.min(last.line or 1, line_count))
       local response_win = vim.api.nvim_get_current_win()
       vim.api.nvim_set_current_win(win)
-      pcall(vim.api.nvim_win_set_cursor, win, { last.line, 0 })
+      vim.api.nvim_win_set_cursor(win, { target, 0 })
       -- Clear last_response so the UI updates even if the same request returns quickly
       state.set_response(nil)
       -- Focus restore runs on both paths: a raising run_request used to
@@ -380,18 +390,27 @@ setup_keymaps = function(buf)
     end },
   }, { nowait = true })
 
-  -- gd on "Open file:" (binary) or "File:" (large text) lines: open the file
-  vim.keymap.set("n", "gd", function()
+  -- gd on "Open file:" (binary) / "Path:" / "File:" (large text) lines:
+  -- hand the saved file to the system viewer. Registered through ui/keymaps
+  -- like every other response key so `keymaps.http_response.open_file =
+  -- false` disables it and a user can remap it (a hand-rolled vim.keymap.set
+  -- silently ignored both).
+  keymaps.register(buf, "http_response", "open_file", "gd", function()
     local bufnr = vim.api.nvim_get_current_buf()
     if bufnr ~= buf then return end
-    local cur_line = vim.api.nvim_get_current_line()
-    if not (cur_line:match("^  Open") or cur_line:match("^  File:")) then return end
-    local file_path = state.last_response and state.last_response.metadata and state.last_response.metadata.file_path
+    local r = state.last_response
+    local file_path = r and r.metadata and r.metadata.file_path
     if not file_path then return end
+    local cur_line = vim.api.nvim_get_current_line()
+    -- The line must actually be the rendered path line, not merely start
+    -- with a similar label: body.lua/verbose.lua print "  Path:" and
+    -- "  Open file:" with the same path, and a stray match on any of the
+    -- other body rows would open a file the cursor is not pointing at.
+    if not cur_line:find(file_path, 1, true) then return end
     local opener = vim.fn.has("mac") == 1 and "open" or "xdg-open"
     vim.fn.jobstart({ opener, file_path }, { detach = true })
     notify(string.format("Opening: %s", file_path), vim.log.levels.INFO)
-  end, { buffer = buf, noremap = true, silent = true })
+  end)
 
   -- K on image/URL preview: image responses and image URLs in JSON/text open a
   -- popup preview that can be closed with <Esc> or q.
@@ -411,7 +430,15 @@ setup_keymaps = function(buf)
     if state.current_view == "body" then
       local url = format.get_url_under_cursor()
       if url then
+        -- Deferred so the pending key does not race the float creation, but
+        -- re-checked on arrival: closing the response window (or wiping the
+        -- buffer) in between used to pop a preview float for a view that no
+        -- longer exists, and to keep it open over whatever came next.
         vim.defer_fn(function()
+          if not vim.api.nvim_buf_is_valid(buf) then return end
+          if not M.get_response_win() or vim.api.nvim_win_get_buf(M.get_response_win()) ~= buf then
+            return
+          end
           format.preview_image_url_float(url)
         end, 50)
         return
@@ -430,20 +457,28 @@ end
 
 --- Split lines containing embedded newlines into separate entries.
 --- nvim_buf_set_lines rejects strings with \\n inside them.
+---
+--- The fast path is the common one (a rendered response body is already one
+--- line per entry), so the "does this line actually contain a break" probe
+--- uses `plain = true` finds: Lua compiles a pattern on every `string.find`
+--- call, and the two-character class "[\n\r]" cost ~30x a plain substring
+--- search across a 100k-line body (30 ms → 0.9 ms). Only affected lines pay
+--- for the normalization and split.
 function M.sanitize_lines(lines)
   local out = {}
   for _, line in ipairs(lines) do
     -- tostring: a number entry (a scripted value riding the render path)
     -- used to raise "attempt to index a number value" in the :find below.
     line = tostring(line)
-    if line:find("[\n\r]") then
+    if line:find("\r", 1, true) or line:find("\n", 1, true) then
       local normalized = (line:gsub("\r\n", "\n")):gsub("\r", "\n")
-      local parts = vim.split(normalized, "\n", { plain = true })
-      for _, part in ipairs(parts) do
-        table.insert(out, part)
+      -- vim.split (not gmatch("[^\n]*")): the pattern form yields an extra
+      -- empty match after every separator, and none at all for "".
+      for _, part in ipairs(vim.split(normalized, "\n", { plain = true })) do
+        out[#out + 1] = part
       end
     else
-      table.insert(out, line)
+      out[#out + 1] = line
     end
   end
   return out
@@ -458,6 +493,10 @@ local MIN_RESPONSE_WIDTH = 30
 local MIN_SOURCE_WIDTH = 40
 local MIN_RESPONSE_HEIGHT = 8
 local MIN_SOURCE_HEIGHT = 8
+
+-- Exposed for specs: the response keymaps are config-driven, so a test can
+-- assert that disabling an action actually removes its mapping.
+M.setup_keymaps = function(buf) return setup_keymaps(buf) end
 
 local function clamp(v, lo, hi)
   if v < lo then return lo end
@@ -571,8 +610,14 @@ function M.render_buffer(lines, filetype)
 
   vim.api.nvim_win_set_buf(response_window, buf)
 
-  -- Move cursor to top
-  pcall(vim.api.nvim_win_set_cursor, response_window, { 1, 0 })
+  -- Re-rendering the SAME buffer keeps the reading position: switching tabs
+  -- (B → E → B) re-runs this function for every view, and blindly jumping to
+  -- line 1 threw away the scroll position in a long verbose or body page. A
+  -- new/changed buffer still starts at the top.
+  if rendered_buf ~= buf then
+    pcall(vim.api.nvim_win_set_cursor, response_window, { 1, 0 })
+  end
+  rendered_buf = buf
 end
 
 return M

@@ -68,6 +68,9 @@ M.config = {
       json_toggle_raw = "<leader>jr",
       json_outline = "<leader>jo",
       image_preview = "K",
+      -- Open the saved response file (binary / large-text views) in the
+      -- system viewer; only fires on the rendered path line.
+      open_file = "gd",
       ask_ai = "a",
       ws_send = "s",
       ws_close = "c",
