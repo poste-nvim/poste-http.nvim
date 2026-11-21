@@ -18,6 +18,29 @@ describe("grpc.parse_target", function()
     assert.equals("localhost:50051", t.host)
     assert.is_nil(t.method)
   end)
+
+  -- Dial-prefixed addresses carry their own slashes; splitting at the first
+  -- slash read the host as "dns:" and the method as "//localhost:50051/...".
+  it("keeps a dns:/// resolver prefix on the address, not the method", function()
+    local t = grpc.parse_target("dns:///localhost:50051/pkg.Svc/Echo")
+    assert.equals("dns", t.scheme)
+    assert.equals("/localhost:50051", t.host)
+    assert.equals("pkg.Svc/Echo", t.method)
+    assert.equals("dns:///localhost:50051", grpc.target_address(t))
+  end)
+
+  it("keeps a unix:/// socket path intact", function()
+    local t = grpc.parse_target("unix:///tmp/s.sock/pkg.Svc/Echo")
+    assert.equals("/tmp/s.sock", t.host)
+    assert.equals("pkg.Svc/Echo", t.method)
+    assert.equals("unix:///tmp/s.sock", grpc.target_address(t))
+  end)
+
+  it("leaves a schemeless target without a scheme field", function()
+    local t = grpc.parse_target("localhost:50051/pkg.Svc/Echo")
+    assert.is_nil(t.scheme)
+    assert.equals("localhost:50051", grpc.target_address(t))
+  end)
 end)
 
 describe("grpc.build_args", function()
@@ -73,7 +96,7 @@ describe("grpc.build_args", function()
 
     assert.same({ "./protos" }, flag_values("-import-path"))
     assert.same({ "a.proto", "b.proto" }, flag_values("-proto"))
-    assert.same({ "protoset.bin" }, flag_values("-proto-set"))
+    assert.same({ "protoset.bin" }, flag_values("-protoset"))
     assert.is_truthy(vim.tbl_contains(args, "-plaintext"))
     assert.same({ "-v", "-connect-timeout", "5" }, (function()
       local idx = nil

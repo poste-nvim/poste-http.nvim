@@ -63,7 +63,7 @@ describe("grpc_proto.build_list_args / build_describe_args", function()
       proto_sets = { "bundle.bin" },
     })
     assert.same({ "grpcurl", "-plaintext", "-import-path", "./protos",
-      "-proto", "echo.proto", "-proto-set", "bundle.bin", "list" }, args)
+      "-proto", "echo.proto", "-protoset", "bundle.bin", "list" }, args)
   end)
 
   it("builds reflection list args from the host", function()

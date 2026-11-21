@@ -68,7 +68,7 @@ local function add_flag_args(args, info)
     table.insert(args, v)
   end
   for _, v in ipairs(info.proto_sets or {}) do
-    table.insert(args, "-proto-set")
+    table.insert(args, "-protoset")
     table.insert(args, v)
   end
 end

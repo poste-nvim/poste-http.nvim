@@ -583,13 +583,17 @@ X-Trace-Id: {{trace_id}}
 |----------|--------------|------------|
 | `# @grpc-import-path <dir>` | `-import-path` | yes |
 | `# @grpc-proto <file>` | `-proto` | yes |
-| `# @grpc-proto-set <file>` | `-proto-set` | yes |
+| `# @grpc-proto-set <file>` | `-protoset` | yes |
 | `# @grpc-plaintext` | `-plaintext` | — |
 | `# @grpc-tls` | `-tls` | — |
 | `# @grpc-flags <raw args>` | appended verbatim | yes |
 
 - `GRPC host:port` without a method path lists the server's services via
   reflection (`grpcurl list`)
+- The target may carry a gRPC dial scheme, which is passed through to
+  grpcurl's resolver: `GRPC dns:///host:50051/pkg.Svc/Method` and
+  `GRPC unix:///tmp/service.sock/pkg.Svc/Method` both work (the method path
+  is the trailing `Service/Method`, the address keeps its own slashes)
 - Completion: after the host `/`, services and methods are suggested from the
   pinned `# @grpc-proto`/`# @grpc-proto-set` files (offline `grpcurl
   list`/`describe`) or from server reflection when no proto is pinned;

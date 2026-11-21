@@ -17,6 +17,8 @@
 local M = {}
 local state = require("poste-http.state")
 local util = require("poste-http.util")
+-- Sibling dispatch module: owns the shared external-binary check.
+local executors = require("poste-http.http.executors")
 
 local uv = vim.uv or vim.loop
 
@@ -47,14 +49,47 @@ function M.map_code(name)
   return GRPC_CODES[name]
 end
 
---- Split a GRPC request-line target into host and method path.
+--- Split a GRPC request-line target into address and method path.
 --- A bare host (no `/pkg.Service/Method`) selects reflection list mode.
+---
+--- A dial-prefixed address must be split AFTER the scheme: grpcurl passes
+--- `dns:///host:50051` / `unix:///tmp/s.sock` straight to its resolver, and
+--- the naive first-slash split read the host as `dns:` with the method as
+--- `//localhost:50051/pkg...` (verified against grpcurl, which then fails to
+--- resolve). With a scheme the method is the trailing `Service/Method`, so
+--- the address can keep its own leading slashes (`unix:///tmp/s.sock`).
+--- @param url string
+--- @return { host = string, method = string|nil, scheme = string|nil }
 function M.parse_target(url)
-  local host, method = url:match("^([^/]+)/(.+)$")
-  if host and host ~= "" then
-    return { host = host, method = method }
+  url = url or ""
+  local scheme, rest = url:match("^(%a[%w+.-]*)://(.*)$")
+  if not scheme then
+    local host, method = url:match("^([^/]+)/(.+)$")
+    if host and host ~= "" then
+      return { host = host, method = method }
+    end
+    return { host = url, method = nil }
   end
-  return { host = url, method = nil }
+
+  local addr, service, method = rest:match("^(.-)([%w_%.%-]+)/([%w_%.%-]+)$")
+  if addr and method then
+    -- `.-` stops as early as it can, so the address may carry one extra
+    -- trailing slash from the `:///` form.
+    addr = addr:gsub("/+$", "")
+    return { host = addr, method = service .. "/" .. method, scheme = scheme }
+  end
+  return { host = rest, method = nil, scheme = scheme }
+end
+
+--- Rebuild the positional address grpcurl should dial, keeping the scheme's
+--- own slash count (`dns:///host`, `unix:///tmp/s.sock`, `dns://host`).
+--- @param target table  as returned by parse_target
+--- @return string
+function M.target_address(target)
+  if not target.scheme then return target.host end
+  local addr = target.host
+  if addr:sub(1, 1) ~= "/" then addr = "/" .. addr end
+  return target.scheme .. "://" .. addr
 end
 
 --- Mirror grpcurl's parseSymbol: split on the LAST "/" (or, when absent,
@@ -97,7 +132,7 @@ function M.build_args(req)
     table.insert(args, v)
   end
   for _, v in ipairs(op_values(req, "grpc-proto-set")) do
-    table.insert(args, "-proto-set")
+    table.insert(args, "-protoset")
     table.insert(args, v)
   end
   for _, v in ipairs(op_values(req, "grpc-flags")) do
@@ -130,12 +165,12 @@ function M.build_args(req)
       table.insert(args, "-d")
       table.insert(args, "@")
     end
-    table.insert(args, target.host)
+    table.insert(args, M.target_address(target))
     table.insert(args, target.method)
     return args, has_body and body or nil, nil
   end
 
-  table.insert(args, target.host)
+  table.insert(args, M.target_address(target))
   -- grpcurl's reflection listing needs the explicit subcommand.
   table.insert(args, "list")
   return args, nil, nil
@@ -161,7 +196,7 @@ function M.build_response(req, stdout, stderr, exit_code, start_hires)
     request_line = (req.method or "GRPC") .. " " .. (req.url or ""),
     exit_code = tostring(exit_code),
     verbose = stderr_text,
-    target = target.method or target.host,
+    target = target.method or M.target_address(target),
   }
 
   if exit_code == 0 then
@@ -226,9 +261,9 @@ end
 
 --- Run the request through grpcurl.
 function M.run(req, callback)
-  if vim.fn.executable("grpcurl") ~= 1 then
-    callback(error_response(req,
-      "grpcurl executable not found — install it (e.g. `go install github.com/fullstorydev/grpcurl/cmd/grpcurl@latest` or `brew install grpcurl`) to run GRPC requests"))
+  local ok_bin, missing = executors.check_binary("grpcurl", "GRPC")
+  if not ok_bin then
+    callback(error_response(req, missing))
     return
   end
 
