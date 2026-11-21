@@ -4,6 +4,7 @@
 --- HTTP semantics (method / path / headers / body) come from the single
 --- tree-sitter parse authority via `poste-http.http.describe`.
 
+local util = require("poste-http.util")
 local M = {}
 
 local block_boundary = require("poste-http.http.block_boundary")
@@ -495,7 +496,7 @@ function M.collect_import_index(buf)
   local directives = import_mod.collect_directives(full_content)
 
   local buf_name = vim.api.nvim_buf_get_name(buf)
-  local buf_dir = buf_name ~= "" and vim.fn.fnamemodify(buf_name, ":h") or vim.fn.getcwd()
+  local buf_dir = util.buf_dir(buf_name)
   local index = import_mod.build_import_index(directives.imports, buf_dir)
 
   cache.import_index = index

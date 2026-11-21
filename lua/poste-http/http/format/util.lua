@@ -373,12 +373,27 @@ function M.save_binary_file(body, filename, content_type, r)
   return save_binary(body, filename, content_type, r, nil)
 end
 
+--- `prefix_YYYYmmdd_HHMMSS_mmm<ext>` — the generated name for a body saved to
+--- disk.
+---
+--- Sub-second precision comes from the monotonic clock, not os.date: several
+--- responses rendered in the same second must not collide on one filename.
+--- A single builder keeps body.lua, verbose.lua and attachment_filename in
+--- step (the `res_` prefix is the "no Content-Disposition" case, `download_`
+--- the attachment one).
+--- @param prefix string  "res" | "download"
+--- @param ext string     extension including the dot, e.g. ".png"
+--- @return string
+function M.generated_filename(prefix, ext)
+  local ms = math.floor(((vim.uv or vim.loop).hrtime() / 1e6) % 1000)
+  return (prefix or "res") .. "_" .. os.date("%Y%m%d_%H%M%S")
+    .. string.format("_%03d", ms) .. (ext or "")
+end
+
 function M.attachment_filename(r)
   local fn = M.extract_disposition_filename(r.headers)
   if fn and fn ~= "" then return fn end
-  local ext = M.content_type_extension(r.content_type)
-  local ms = math.floor(((vim.uv or vim.loop).hrtime() / 1e6) % 1000)
-  return "download_" .. os.date("%Y%m%d_%H%M%S") .. string.format("_%03d", ms) .. ext
+  return M.generated_filename("download", M.content_type_extension(r.content_type))
 end
 
 return M

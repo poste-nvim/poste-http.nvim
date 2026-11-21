@@ -63,7 +63,7 @@ function M.set_env(env_name)
   -- an unknown name is rejected with the valid ones. Without the file the
   -- switch stays permissive — vars may come from scripts or prompt vars.
   local buf_name = vim.api.nvim_buf_get_name(0)
-  local search_dir = buf_name ~= "" and vim.fn.fnamemodify(buf_name, ":h") or vim.fn.getcwd()
+  local search_dir = util.buf_dir(buf_name)
   local names = discover_env_names(search_dir)
   if names and not vim.list_contains(names, env_name) then
     notify(string.format("Unknown environment '%s' — env.json defines: %s",
@@ -87,7 +87,7 @@ end
 
 function M.pick_env()
   local buf_name = vim.api.nvim_buf_get_name(0)
-  local search_dir = buf_name ~= "" and vim.fn.fnamemodify(buf_name, ":h") or vim.fn.getcwd()
+  local search_dir = util.buf_dir(buf_name)
   local env_file = util.find_file_upwards("env.json", search_dir)
   if not env_file then
     notify("No env.json found", vim.log.levels.WARN)

@@ -37,9 +37,7 @@ function M.format_body(r)
     -- binary payloads are dumped to a file.
     if not fmt_util.is_text_content_type(r.content_type) then
       local ct = r.content_type or ""
-      local ext = fmt_util.content_type_extension(ct)
-      local ms = math.floor(((vim.uv or vim.loop).hrtime() / 1e6) % 1000)
-      local fn = "res_" .. os.date("%Y%m%d_%H%M%S") .. string.format("_%03d", ms) .. ext
+      local fn = fmt_util.generated_filename("res", fmt_util.content_type_extension(ct))
       fmt_util.save_binary_file(r.body, fn, ct, r)
     end
   end

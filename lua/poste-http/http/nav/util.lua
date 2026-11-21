@@ -356,7 +356,7 @@ end
 --- @return boolean  true if file was opened
 function M.open_relative_file(path, buf)
   local buf_name = vim.api.nvim_buf_get_name(buf)
-  local buf_dir = buf_name ~= "" and vim.fn.fnamemodify(buf_name, ":h") or vim.fn.getcwd()
+  local buf_dir = util.buf_dir(buf_name)
   local full_path = vim.fn.simplify(buf_dir .. "/" .. path)
   if vim.fn.filereadable(full_path) == 1 then
     vim.cmd("normal! m'")
@@ -422,7 +422,7 @@ function M.goto_import_keypath(buf, alias, keypath, opts)
   end
 
   local buf_name = vim.api.nvim_buf_get_name(buf)
-  local buf_dir = buf_name ~= "" and vim.fn.fnamemodify(buf_name, ":h") or vim.fn.getcwd()
+  local buf_dir = util.buf_dir(buf_name)
   local full_path = import_path:sub(1, 1) == "/" and import_path
     or vim.fn.simplify(buf_dir .. "/" .. import_path)
   if vim.fn.filereadable(full_path) ~= 1 then

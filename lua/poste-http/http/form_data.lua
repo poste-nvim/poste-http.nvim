@@ -2,21 +2,13 @@ local util = require("poste-http.util")
 
 local M = {}
 
---- @return string  (never the gsub count — see vars.lua's twin)
-local function generate_uuid()
-  local template = "xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx"
-  return (template:gsub("[xy]", function(c)
-    local v = (c == "x") and math.random(0, 15) or math.random(8, 11)
-    return string.format("%x", v)
-  end))
+--- Draw every magic variable once per request block. The values come from
+--- util.magic_var (the single implementation also used by the VarResolver):
+--- this table only fixes WHEN they are drawn, not how.
+local magic_vars = {}
+for _, name in ipairs(util.MAGIC_VAR_NAMES) do
+  magic_vars[name] = function() return util.magic_var(name) end
 end
-
-local magic_vars = {
-  timestamp = function() return tostring(os.time()) .. math.random(100000, 999999) end,
-  uuid      = function() return generate_uuid() end,
-  date      = function() return os.date("%Y-%m-%d") end,
-  randomInt = function() return tostring(math.random(0, 9999999)) end,
-}
 
 function M.substitute_magic_vars(line, generated)
   for name, value in pairs(generated) do

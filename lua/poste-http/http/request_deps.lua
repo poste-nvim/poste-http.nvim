@@ -258,7 +258,7 @@ local function execute_dependent_request_async(buf, file, env_name, dep_req, dep
     body = resolver:substitute(body)
   end
 
-  local buf_dir = file ~= "" and vim.fn.fnamemodify(file, ":h") or vim.fn.getcwd()
+  local buf_dir = util.buf_dir(file)
 
   curl_exec.execute({
     method = method,
@@ -334,6 +334,57 @@ end
 
 local resolve_content_dependencies_impl
 
+--- Append `ref` to `refs` unless a reference with the same `key` is present.
+local function add_unique(refs, ref, key)
+  local value = ref[key]
+  for _, existing in ipairs(refs) do
+    if existing[key] == value then return false end
+  end
+  refs[#refs + 1] = ref
+  return true
+end
+
+--- Index of the last file-level line (before the first `###`), 0 when the
+--- file starts with a block.
+local function file_var_end_line(all_lines)
+  for i, l in ipairs(all_lines) do
+    if l:match("^%s*###") then return i - 1 end
+  end
+  return 0
+end
+
+--- Every request-response reference the block depends on.
+---
+--- Three sources feed one de-duplicated list, which is why the collection
+--- lives here instead of inline in the pipeline:
+---   1. `{{Name.response.body}}` style refs in the block itself;
+---   2. dynamic-prompt refs (`{{? ...}}`), keyed by request name so a block
+---      that both reads and prompts for the same request runs it once;
+---   3. refs in FILE-LEVEL `@var` lines (before the first `###`) — those
+---      values are substituted inline, so the referenced deps must run too
+---      or the resolver never sees a resolved value. Keyed by the raw
+---      `{{...}}` spelling, which is what the substitution matches.
+--- @param block_text string
+--- @param all_lines string[]
+--- @return table[] refs in collection order
+local function collect_block_refs(block_text, all_lines)
+  local refs = find_request_variable_refs(block_text)
+
+  for _, dr in ipairs(find_dynamic_prompt_refs(block_text)) do
+    add_unique(refs, dr, "request_name")
+  end
+
+  local file_var_end = file_var_end_line(all_lines)
+  if file_var_end > 0 then
+    local file_var_text = table.concat(all_lines, "\n", 1, file_var_end)
+    for _, fr in ipairs(find_request_variable_refs(file_var_text)) do
+      add_unique(refs, fr, "full")
+    end
+  end
+
+  return refs
+end
+
 local function execute_deps_for_block(opts)
   local buf = opts.buf
   local file = opts.file
@@ -348,46 +399,10 @@ local function execute_deps_for_block(opts)
   local on_complete = opts.on_complete
   local handle_prompt = opts.handle_prompt
 
-  -- File-level @var lines (before the first `###`) may reference request
-  -- responses too. Include their refs so referenced deps execute and the refs
-  -- are substituted inline, making the @var value resolvable by the resolver.
-  local file_var_end = 0
-  for i, l in ipairs(all_lines) do
-    if l:match("^%s*###") then
-      file_var_end = i - 1
-      break
-    end
-  end
-
-  local refs = find_request_variable_refs(block_text)
-  local dyn_refs = find_dynamic_prompt_refs(block_text)
-  for _, dr in ipairs(dyn_refs) do
-    local found = false
-    for _, r in ipairs(refs) do
-      if r.request_name == dr.request_name then
-        found = true
-        break
-      end
-    end
-    if not found then
-      table.insert(refs, dr)
-    end
-  end
-  if file_var_end > 0 then
-    local file_var_text = table.concat(all_lines, "\n", 1, file_var_end)
-    for _, fr in ipairs(find_request_variable_refs(file_var_text)) do
-      local found = false
-      for _, r in ipairs(refs) do
-        if r.full == fr.full then
-          found = true
-          break
-        end
-      end
-      if not found then
-        table.insert(refs, fr)
-      end
-    end
-  end
+  -- File-level bound is needed again below: only the lines before the first
+  -- `###` get the inline substitution.
+  local file_var_end = file_var_end_line(all_lines)
+  local refs = collect_block_refs(block_text, all_lines)
   if #refs == 0 then
     on_complete(content)
     return

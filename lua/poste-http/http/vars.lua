@@ -84,26 +84,11 @@ function VarResolver:resolve_deep(name, memo, seen)
   return result
 end
 
+--- Magic variables (`{{$uuid}}`, `{{$timestamp}}`, ...) — one implementation
+--- in util.magic_var, shared with form_data's per-block substitution.
 function VarResolver:_resolve_magic(name)
-  util.seed_random() -- first random draw must not repeat across sessions
-  if name == "$timestamp" then
-    return tostring(os.time()) .. math.random(100000, 999999)
-  elseif name == "$uuid" then
-    local template = "xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx"
-    -- Parens drop gsub's second return (the substitution count): the helper's
-    -- contract is "returns a string", and the extra value leaks through
-    -- resolve -> resolve_var into any varargs/table-constructor caller.
-    return (template:gsub("[xy]", function(c)
-      local r = math.random(0, 15)
-      local v = c == "x" and r or (r % 4) + 8
-      return string.format("%x", v)
-    end))
-  elseif name == "$date" then
-    return os.date("%Y-%m-%d")
-  elseif name == "$randomInt" then
-    return tostring(math.random(0, 9999999))
-  end
-  return nil
+  if name:sub(1, 1) ~= "$" then return nil end
+  return util.magic_var(name:sub(2))
 end
 
 local function value_to_string(v)

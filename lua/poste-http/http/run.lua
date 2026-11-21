@@ -594,7 +594,7 @@ local function execute_request(ctx, callback)
   local req_text = req_block.request_line
 
   -- Resolve Lua import references (@var = m.key, {{m.key}})
-  local buf_dir = file ~= "" and vim.fn.fnamemodify(file, ":h") or vim.fn.getcwd()
+  local buf_dir = util.buf_dir(file)
   buf_content = import_mod.resolve_lua_imports(buf_content, buf_dir)
 
   ctx.buf_content = buf_content
@@ -626,7 +626,7 @@ local function start_curl_exec(ctx)
   local buf_block_end = ctx.buf_block_end or block_end
   local req_block = ctx.req_block
 
-  local buf_dir = file ~= "" and vim.fn.fnamemodify(file, ":h") or vim.fn.getcwd()
+  local buf_dir = util.buf_dir(file)
 
   -- Resolve variables in the content (use buf_content lines, not buffer, so
   -- prompt-injected @var lines like @method = value are visible to the resolver)

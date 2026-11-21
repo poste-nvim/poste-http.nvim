@@ -38,26 +38,48 @@ local LIST_COLS = {
   { lead = 2 },
 }
 
+--- Shrink the oversized string fields of one response value in place.
+---
+--- Truncation (not copying) is the point: a multi-MB body must not be
+--- duplicated before it is cut. `cap_field` handles one field and is the
+--- single place the "[truncated N bytes]" wording is produced.
+local function cap_field(tbl, key)
+  local v = tbl[key]
+  if type(v) == "string" and #v > MAX_BODY_SAVE then
+    tbl[key] = v:sub(1, MAX_BODY_SAVE) .. "\n... [truncated " .. #v .. " bytes]"
+  end
+end
+
+--- History-safe copy of one response.
+---
+--- Trims the three fields that can carry a whole body BEFORE the copy, so a
+--- large response is copied once at its final size instead of being
+--- deep-copied at full size and then cut (the entry only ever needs the
+--- capped values, and every later persist re-encodes them).
 local function truncate_response(response)
   if not response or type(response) ~= "table" then return response end
-  local r = vim.deepcopy(response)
-  if r.body and type(r.body) == "string" and #r.body > MAX_BODY_SAVE then
-    r.body = r.body:sub(1, MAX_BODY_SAVE) .. "\n... [truncated " .. #r.body .. " bytes]"
+
+  -- Copy the shallow level by hand so the (possibly huge) string fields can
+  -- be capped first; nested tables still get a real deep copy, which is what
+  -- keeps later edits of the original out of the history.
+  local r = {}
+  for k, v in pairs(response) do r[k] = v end
+  cap_field(r, "body")
+
+  if type(response.metadata) == "table" then
+    local m = {}
+    for k, v in pairs(response.metadata) do m[k] = v end
+    -- metadata.request_body/request_headers mirror the FULL expanded request
+    -- (run.lua stamps pending_request.body there); without the same cap a
+    -- multi-MB body rode inside every history entry and was re-encoded on
+    -- every subsequent persist (O(entries x body) bytes written per
+    -- batch).
+    cap_field(m, "request_body")
+    cap_field(m, "request_headers")
+    r.metadata = m
   end
-  -- metadata.request_body/request_headers mirror the FULL expanded request
-  -- (run.lua stamps pending_request.body there); without the same cap a
-  -- multi-MB body rode inside every history entry and was re-encoded on
-  -- every subsequent persist (O(entries x body) bytes written per batch).
-  local m = r.metadata
-  if type(m) == "table" then
-    if type(m.request_body) == "string" and #m.request_body > MAX_BODY_SAVE then
-      m.request_body = m.request_body:sub(1, MAX_BODY_SAVE) .. "\n... [truncated " .. #m.request_body .. " bytes]"
-    end
-    if type(m.request_headers) == "string" and #m.request_headers > MAX_BODY_SAVE then
-      m.request_headers = m.request_headers:sub(1, MAX_BODY_SAVE) .. "\n... [truncated " .. #m.request_headers .. " bytes]"
-    end
-  end
-  return r
+
+  return vim.deepcopy(r, true)
 end
 
 local function now()

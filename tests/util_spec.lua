@@ -325,3 +325,79 @@ describe("seed_random", function()
     assert.is_true(util._random_seeded)
   end)
 end)
+
+describe("buf_dir", function()
+  -- Regression: the call sites used
+  --   name ~= "" and fnamemodify(name, ":h") or getcwd()
+  -- which never reached getcwd (":h" of "" is "." — always truthy) and
+  -- returned a RELATIVE "." for nameless buffers, so file-relative lookups
+  -- (env.json, require("./x"), `< body.json`) resolved against the cwd.
+  it("returns the cwd for a nil or empty buffer name", function()
+    assert.equals(vim.fn.getcwd(), util.buf_dir(nil))
+    assert.equals(vim.fn.getcwd(), util.buf_dir(""))
+  end)
+
+  it("returns the buffer's directory for an absolute name", function()
+    assert.equals("/tmp/some/dir", util.buf_dir("/tmp/some/dir/file.http"))
+  end)
+
+  it("returns an absolute directory for a relative name", function()
+    local dir = util.buf_dir("sub/file.http")
+    assert.equals(vim.fn.fnamemodify(vim.fn.getcwd() .. "/sub", ":p"), dir)
+    assert.is_true(dir:sub(1, 1) == "/", "the result must be absolute, got " .. dir)
+  end)
+
+  it("never returns a relative dot path", function()
+    for _, name in ipairs({ "", "file.http", "a/file.http", "/abs/file.http" }) do
+      local dir = util.buf_dir(name)
+      assert.is_true(dir ~= ".", "buf_dir(" .. string.format("%q", name) .. ") returned a relative path")
+      assert.is_true(dir:sub(1, 1) == "/", "buf_dir(" .. string.format("%q", name) .. ") must be absolute")
+    end
+  end)
+end)
+
+describe("magic_var", function()
+  -- One implementation for {{$...}}: vars.VarResolver and form_data both
+  -- dispatch here. The two copies it replaced had drifted on the UUID
+  -- variant bits, so the format assertions below are the real contract.
+  it("returns a version-4 UUID with the RFC 4122 variant nibble", function()
+    for _ = 1, 50 do
+      local u = util.magic_var("uuid")
+      assert.matches("^%x%x%x%x%x%x%x%x%-%x%x%x%x%-4%x%x%x%-[89ab]%x%x%x%-%x%x%x%x%x%x%x%x%x%x%x%x$", u)
+    end
+  end)
+
+  it("returns a numeric timestamp string", function()
+    assert.matches("^%d+$", util.magic_var("timestamp"))
+  end)
+
+  it("returns an ISO date", function()
+    assert.matches("^%d%d%d%d%-%d%d%-%d%d$", util.magic_var("date"))
+  end)
+
+  it("returns a randomInt within range", function()
+    for _ = 1, 50 do
+      local v = tonumber(util.magic_var("randomInt"))
+      assert.is_not_nil(v)
+      assert.is_true(v >= 0 and v <= 9999999)
+    end
+  end)
+
+  it("returns nil for an unknown name", function()
+    assert.is_nil(util.magic_var("nope"))
+    assert.is_nil(util.magic_var(""))
+  end)
+
+  it("lists every readable magic name", function()
+    for _, name in ipairs(util.MAGIC_VAR_NAMES) do
+      assert.is_not_nil(util.magic_var(name), name .. " must resolve")
+    end
+  end)
+
+  -- Regression: the same {{$uuid}} used to draw twice (a second, different
+  -- value) when a block carried an injection before it, because the resolver
+  -- and form_data each owned a copy of the generator.
+  it("returns one string per call, never the gsub count", function()
+    assert.equals("string", type(util.magic_var("uuid")))
+  end)
+end)

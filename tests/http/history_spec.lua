@@ -294,3 +294,59 @@ describe("history._layout_widths (narrow-terminal geometry)", function()
     assert.is_true(detail >= 20, "detail floors at 20, got " .. detail)
   end)
 end)
+
+describe("history.add_entry body capping", function()
+  local MAX = 100 * 1024
+
+  before_each(function()
+    state.http_history = {}
+    state.config.persist_history = false
+  end)
+
+  after_each(function()
+    state.http_history = {}
+    state.config.persist_history = true
+  end)
+
+  -- History is the only durable trace of a run, but a multi-MB body inside it
+  -- is re-encoded on every later persist. The cap lives in add_entry; the
+  -- copy must be taken at the capped size, not before it.
+  it("caps body and request fields to the save bound", function()
+    local big = string.rep("x", MAX + 500)
+    history.add_entry("big", {
+      status = 200, body = big,
+      metadata = { method = "POST", request_body = big, request_headers = big },
+    })
+    local r = state.http_history[1].response
+    assert.is_true(#r.body < #big)
+    assert.is_true(r.body:find("[truncated " .. #big .. " bytes]", 1, true) ~= nil)
+    assert.is_true(#r.metadata.request_body < #big)
+    assert.is_true(#r.metadata.request_headers < #big)
+  end)
+
+  it("leaves small fields untouched", function()
+    history.add_entry("small", { status = 200, body = "hi", metadata = { method = "GET" } })
+    local r = state.http_history[1].response
+    assert.equals("hi", r.body)
+    assert.is_nil(r.metadata.request_body)
+  end)
+
+  -- The stored entry must not alias the caller's tables: run.lua keeps
+  -- mutating the live response (jq state, re-renders) after add_entry.
+  it("stores an independent copy of the response", function()
+    local resp = { status = 200, body = "first", metadata = { method = "GET" } }
+    history.add_entry("copy", resp)
+    resp.body = "mutated"
+    resp.metadata.method = "PUT"
+    local r = state.http_history[1].response
+    assert.equals("first", r.body)
+    assert.equals("GET", r.metadata.method)
+  end)
+
+  it("does not alias metadata of the caller", function()
+    local meta = { method = "GET" }
+    history.add_entry("meta", { status = 200, body = "b", metadata = meta })
+    meta.method = "DELETE"
+    assert.equals("GET", state.http_history[1].response.metadata.method)
+  end)
+end)

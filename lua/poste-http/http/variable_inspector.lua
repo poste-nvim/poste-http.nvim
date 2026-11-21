@@ -1,3 +1,4 @@
+local util = require("poste-http.util")
 local vars = require("poste-http.http.vars")
 local cache = require("poste-http.http.cache")
 local state = require("poste-http.state")
@@ -60,7 +61,7 @@ local function collect_entries(buf, cursor_line)
   -- Resolve Lua import references (@var = alias.keypath → @var = value) so the
   -- inspector shows the actual Lua value, not the raw alias token. Line count is
   -- preserved (import lines become blank), so block/file ranges still align.
-  local buf_dir = buf_path ~= "" and vim.fn.fnamemodify(buf_path, ":h") or vim.fn.getcwd()
+  local buf_dir = util.buf_dir(buf_path)
   local import = require("poste-http.http.import")
   local resolved_lines = vim.split(import.resolve_lua_imports(table.concat(buf_lines, "\n"), buf_dir), "\n", { plain = true })
 

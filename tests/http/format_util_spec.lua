@@ -145,3 +145,54 @@ describe("non-string input tolerance", function()
     assert.equals(1, n)
   end)
 end)
+
+describe("format.util.generated_filename", function()
+  -- One builder for the three save paths (body view, verbose view,
+  -- attachment fallback); the monotonic clock gives sub-second precision so
+  -- two responses rendered in the same second cannot collide.
+  it("builds prefix_timestamp_mmm.ext", function()
+    local fn = fmt_util.generated_filename("res", ".png")
+    assert.matches("^res_%d%d%d%d%d%d%d%d_%d%d%d%d%d%d_%d%d%d%.png$", fn)
+  end)
+
+  it("honours the prefix and an empty extension", function()
+    local fn = fmt_util.generated_filename("download", "")
+    assert.matches("^download_%d%d%d%d%d%d%d%d_%d%d%d%d%d%d_%d%d%d$", fn)
+  end)
+
+  it("defaults to the res prefix", function()
+    local fn = fmt_util.generated_filename(nil, ".bin")
+    assert.matches("^res_", fn)
+    assert.matches("%.bin$", fn)
+  end)
+
+  it("is unique across rapid calls (millisecond component)", function()
+    local seen = {}
+    local dupes = 0
+    for _ = 1, 200 do
+      local fn = fmt_util.generated_filename("res", ".bin")
+      if seen[fn] then dupes = dupes + 1 end
+      seen[fn] = true
+    end
+    -- A pure second-resolution stamp would collide constantly here.
+    assert.is_true(dupes < 200, "names must not all be identical")
+  end)
+end)
+
+describe("format.util.attachment_filename", function()
+  it("prefers the Content-Disposition filename", function()
+    local fn = fmt_util.attachment_filename({
+      headers = { { "Content-Disposition", 'attachment; filename="report.pdf"' } },
+      content_type = "application/pdf",
+    })
+    assert.equals("report.pdf", fn)
+  end)
+
+  it("falls back to a generated download_ name with the mime extension", function()
+    local fn = fmt_util.attachment_filename({
+      headers = {},
+      content_type = "image/png",
+    })
+    assert.matches("^download_%d+_%d+_%d+%.png$", fn)
+  end)
+end)

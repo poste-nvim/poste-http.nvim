@@ -20,6 +20,7 @@
 --- import_common.lua. The full public surface is preserved here via the
 --- re-exports at the bottom — run.lua / orchestration.lua / nav.lua / tests
 --- keep requiring THIS module.
+local util = require("poste-http.util")
 local import_common = require("poste-http.http.import_common")
 local import_lua = require("poste-http.http.import_lua")
 local import_exec = require("poste-http.http.import_exec")
@@ -179,7 +180,7 @@ function M.resolve_run_at_cursor(buf, cursor_line)
   cursor_line = cursor_line or vim.fn.line(".")
 
   local buf_name = vim.api.nvim_buf_get_name(buf)
-  local buf_dir = buf_name ~= "" and vim.fn.fnamemodify(buf_name, ":h") or vim.fn.getcwd()
+  local buf_dir = util.buf_dir(buf_name)
   local lines = vim.api.nvim_buf_get_lines(buf, 0, -1, false)
   local total = #lines
 
@@ -264,7 +265,7 @@ function M.resolve_request_reference(target, buf)
   buf = buf or vim.api.nvim_get_current_buf()
 
   local buf_name = vim.api.nvim_buf_get_name(buf)
-  local buf_dir = buf_name ~= "" and vim.fn.fnamemodify(buf_name, ":h") or vim.fn.getcwd()
+  local buf_dir = util.buf_dir(buf_name)
   local lines = vim.api.nvim_buf_get_lines(buf, 0, -1, false)
   local full_content = table.concat(lines, "\n")
 
@@ -325,7 +326,7 @@ end
 function M.status()
   local buf = vim.api.nvim_get_current_buf()
   local buf_name = vim.api.nvim_buf_get_name(buf)
-  local buf_dir = buf_name ~= "" and vim.fn.fnamemodify(buf_name, ":h") or vim.fn.getcwd()
+  local buf_dir = util.buf_dir(buf_name)
 
   local lines = vim.api.nvim_buf_get_lines(buf, 0, -1, false)
   local full_content = table.concat(lines, "\n")

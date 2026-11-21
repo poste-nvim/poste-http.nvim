@@ -116,7 +116,7 @@ function M.execute_import_via_curl(resolved_content, file_path, block_line, env_
     body = resolver:substitute(body)
   end
 
-  local buf_dir = file_path ~= "" and vim.fn.fnamemodify(file_path, ":h") or vim.fn.getcwd()
+  local buf_dir = util.buf_dir(file_path)
 
   local merged_headers = global_headers.merge(resolved_headers, resolver)
   local h_parts = {}

@@ -18,6 +18,44 @@ function M.seed_random()
   math.randomseed(os.time() * 31 + vim.fn.getpid() * 1000003 + mono_ms)
 end
 
+--- One {{$name}} magic variable draw, or nil for an unknown name.
+---
+--- This is the single implementation: `vars.VarResolver:_resolve_magic` and
+--- `form_data`'s per-block substitution both dispatch here. They used to
+--- carry a copy each, and the two UUID bodies had drifted (one derived the
+--- RFC-4122 variant bits as `(r % 4) + 8`, the other drew `math.random(8, 11)`
+--- — same value range, two explanations, one of them wrong to touch).
+---
+--- `util.seed_random()` runs first so the draw differs across sessions
+--- (LuaJIT seeds math.random deterministically per process).
+--- @param name string  variable name WITHOUT the leading `$`
+--- @return string|nil
+function M.magic_var(name)
+  M.seed_random()
+  if name == "timestamp" then
+    return tostring(os.time()) .. math.random(100000, 999999)
+  elseif name == "uuid" then
+    local template = "xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx"
+    -- Parens drop gsub's second return (the substitution count): the
+    -- contract is "returns a string", and the extra value leaked through
+    -- resolve -> resolve_var into varargs/table-constructor callers.
+    return (template:gsub("[xy]", function(c)
+      local r = math.random(0, 15)
+      -- x = random nibble; y = RFC 4122 variant: high bits 10xx.
+      local v = c == "x" and r or (r % 4) + 8
+      return string.format("%x", v)
+    end))
+  elseif name == "date" then
+    return os.date("%Y-%m-%d")
+  elseif name == "randomInt" then
+    return tostring(math.random(0, 9999999))
+  end
+  return nil
+end
+
+--- The magic variable names, in the order the docs list them.
+M.MAGIC_VAR_NAMES = { "timestamp", "uuid", "date", "randomInt" }
+
 --- Recursively convert decoded JSON to pure Lua tables, avoiding userdata/cdata.
 --- `vim.json.decode` may return `vim.NIL` or cdata wrappers depending on
 --- the Neovim build; this normalizes to plain `nil` and plain Lua tables.
@@ -161,6 +199,32 @@ function M.redact_url_userinfo(url)
     authority = user .. ":***@" .. hostport
   end
   return scheme .. "://" .. authority .. (tail or "")
+end
+
+--- Directory that relative paths in a `.http` file resolve against.
+---
+--- Every caller used the same `name ~= "" and fnamemodify(name, ":h") or
+--- getcwd()` incantation (16 copies). Two things were wrong with it:
+---
+---   1. `fnamemodify(x, ":h")` never returns an empty string — an anonymous
+---      buffer's name is "", and `:h` of "" is "." — so the `and/or` guard
+---      never fell through to getcwd. It only looked like it did.
+---   2. It returned a RELATIVE "." for nameless buffers, so file-relative
+---      lookups (env.json, `@var = require("./x")`, `< body.json`)
+---      searched the process cwd rather than the buffer's real directory.
+---
+--- Returns an absolute directory: the buffer's own when it has a name,
+--- otherwise the cwd.
+--- @param name string|nil  buffer name (absolute or relative to cwd)
+--- @return string
+function M.buf_dir(name)
+  if not name or name == "" then return vim.fn.getcwd() end
+  local dir = vim.fn.fnamemodify(name, ":p:h")
+  -- `:p:h` of a directory itself drops the trailing basename; fnamemodify
+  -- already expands to an absolute path, so an empty result can only mean a
+  -- degenerate name (e.g. "/"), where the parent is the root.
+  if dir == "" then return "/" end
+  return dir
 end
 
 --- Shell-escape a single argument. Safe characters pass through unquoted.

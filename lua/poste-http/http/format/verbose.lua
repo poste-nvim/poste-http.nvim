@@ -409,9 +409,7 @@ function M.format_verbose(r, pending, opts)
       -- Image/binary response without Content-Disposition: save body to file for preview
       if not (rmeta and rmeta.file_path) then
         if not fmt_util.is_text_content_type(rct) then
-          local ext = fmt_util.content_type_extension(rct)
-          local ms = math.floor(((vim.uv or vim.loop).hrtime() / 1e6) % 1000)
-          local fn = "res_" .. os.date("%Y%m%d_%H%M%S") .. string.format("_%03d", ms) .. ext
+          local fn = fmt_util.generated_filename("res", fmt_util.content_type_extension(rct))
           fmt_util.save_binary_file(rbody, fn, rct, r)
         end
       end

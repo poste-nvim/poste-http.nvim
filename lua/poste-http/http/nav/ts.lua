@@ -1,3 +1,4 @@
+local util = require("poste-http.util")
 local ts_query = require("poste-http.http.ts_query")
 local nav_util = require("poste-http.http.nav.util")
 local notify = require("poste-http.ui.notify").notify
@@ -76,7 +77,7 @@ function M.goto_definition()
   if node_type == "import_path" then
     local path = ts_query.node_text(node)
     local buf_name = vim.api.nvim_buf_get_name(buf)
-    local buf_dir = buf_name ~= "" and vim.fn.fnamemodify(buf_name, ":h") or vim.fn.getcwd()
+    local buf_dir = util.buf_dir(buf_name)
     local full_path = vim.fn.simplify(buf_dir .. "/" .. path)
     if vim.fn.filereadable(full_path) == 1 then
       vim.cmd("normal! m'")
@@ -272,7 +273,7 @@ function M.goto_definition()
     if path then
       path = vim.trim(path)
       local buf_path = vim.api.nvim_buf_get_name(buf)
-      local search_dir = buf_path ~= "" and vim.fn.fnamemodify(buf_path, ":h") or vim.fn.getcwd()
+      local search_dir = util.buf_dir(buf_path)
       local full_path
       if path:sub(1, 1) == "/" then
         full_path = path
