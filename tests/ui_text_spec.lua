@@ -36,6 +36,35 @@ describe("poste-http.ui.text", function()
       assert.equals("请求…", out)
     end)
 
+    -- The marker is a parameter because list columns render "..." while the
+    -- rest of the UI uses the single-cell "…": two implementations of the
+    -- same budget arithmetic drifted and disagreed by 2 columns.
+    it("accepts a custom ellipsis marker and charges its width", function()
+      local out = text.truncate("ThisNameIsWayTooLong", 10, { ellipsis = "..." })
+      assert.equals("ThisNam...", out)
+      assert.equals(10, width(out))
+    end)
+
+    it("hard-cuts when the ellipsis is false or empty", function()
+      assert.equals("ThisNam", text.truncate("ThisNameIsWayTooLong", 7, { ellipsis = false }))
+      assert.equals("ThisNam", text.truncate("ThisNameIsWayTooLong", 7, { ellipsis = "" }))
+    end)
+
+    it("fills the budget with just the marker when it fits exactly", function()
+      assert.equals("...", text.truncate("abcdefgh", 3, { ellipsis = "..." }))
+    end)
+
+    it("hard-cuts when the marker alone would not fit", function()
+      assert.equals("ab", text.truncate("abcdefgh", 2, { ellipsis = "..." }))
+      assert.equals(2, width(text.truncate("abcdefgh", 2, { ellipsis = "..." })))
+    end)
+
+    it("never splits a wide character when a custom marker is used", function()
+      local out = text.truncate("中文内容很长需要截断", 8, { ellipsis = "..." })
+      assert.equals("中文...", out)
+      assert.equals(7, width(out))
+    end)
+
     it("handles nil and degenerate widths", function()
       assert.equals("", text.truncate(nil, 10))
       assert.equals("", text.truncate("abc", 0))

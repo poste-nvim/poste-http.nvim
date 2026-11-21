@@ -9,6 +9,10 @@ local M = {}
 
 --- Replace the full contents of buf with lines, toggling modifiable around
 --- the write so locked scratch buffers stay writable from code only.
+---
+--- The unlock is restored even when the write raises: a buffer left
+--- modifiable silently swallows the next render (and lets the user type into
+--- a scratch pane whose edits the next render then discards).
 --- @param buf number
 --- @param lines string[]
 --- @param opts table|nil  { filetype = string } sets the buffer filetype
@@ -16,8 +20,12 @@ function M.set_lines(buf, lines, opts)
   if not buf or not vim.api.nvim_buf_is_valid(buf) then return end
   opts = opts or {}
   vim.api.nvim_set_option_value("modifiable", true, { buf = buf })
-  vim.api.nvim_buf_set_lines(buf, 0, -1, false, lines)
-  vim.api.nvim_set_option_value("modifiable", false, { buf = buf })
+  local ok, err = pcall(vim.api.nvim_buf_set_lines, buf, 0, -1, false, lines)
+  -- Restore first: the lock must not depend on the write having succeeded.
+  pcall(vim.api.nvim_set_option_value, "modifiable", false, { buf = buf })
+  if not ok then
+    error(err, 0)
+  end
   if opts.filetype then
     vim.bo[buf].filetype = opts.filetype
   end

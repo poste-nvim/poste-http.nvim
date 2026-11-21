@@ -48,6 +48,18 @@ describe("poste-http.ui.render", function()
     vim.api.nvim_buf_delete(buf2, { force = true })
   end)
 
+  -- Regression: a write that raises (textlock, autocommand context, a bad
+  -- line) used to skip the relock, leaving a scratch buffer editable whose
+  -- next render silently discarded the user's typing.
+  it("relocks the buffer when the write itself raises", function()
+    local orig = vim.api.nvim_buf_set_lines
+    vim.api.nvim_buf_set_lines = function() error("simulated write failure") end
+    local ok = pcall(render.set_lines, buf, { "x" })
+    vim.api.nvim_buf_set_lines = orig
+    assert.is_false(ok, "the write error must propagate")
+    assert.is_false(vim.bo[buf].modifiable, "modifiable must be restored on the error path")
+  end)
+
   it("is a no-op for invalid buffers", function()
     assert.has_no_errors(function() render.set_lines(999999, { "x" }) end)
     assert.has_no_errors(function() render.set_lines(nil, { "x" }) end)

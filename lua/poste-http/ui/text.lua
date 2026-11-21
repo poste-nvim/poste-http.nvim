@@ -57,18 +57,36 @@ local function take_suffix(s, max_w)
   return vim.fn.strcharpart(s, start_i, n - start_i), used
 end
 
---- Truncate s to at most max display columns, appending "…" when cut.
+--- Truncate s to at most max display columns.
+---
+--- The marker defaults to a single-cell "…". Callers that need a different
+--- marker pass `opts.ellipsis`; its display width is subtracted from the
+--- budget automatically, and `""` means "hard cut, no marker". This is the
+--- single truncation implementation for the plugin (list columns included) —
+--- see the module header for the copies this replaced.
 --- @param s string|nil
 --- @param max number  display column budget
+--- @param opts table|nil  { ellipsis = string|false }
 --- @return string
-function M.truncate(s, max)
+function M.truncate(s, max, opts)
   if s == nil then return "" end
   s = strip_nul(tostring(s))
   max = max or 0
   if max < 1 then return "" end
+  local marker = (opts and opts.ellipsis)
+  if marker == nil then marker = "…" end
+  if marker == false then marker = "" end
   if vim.fn.strdisplaywidth(s) <= max then return s end
-  local head = take_prefix(s, max - 1)
-  return head .. "…"
+  local marker_w = vim.fn.strdisplaywidth(marker)
+  if marker_w >= max then
+    -- The marker alone fills (or overflows) the budget. Filling exactly is
+    -- still the informative answer (max 1 renders "…"); anything wider has
+    -- to degrade to a hard cut.
+    if marker_w == max then return marker end
+    return take_prefix(s, max)
+  end
+  local head = take_prefix(s, max - marker_w)
+  return head .. marker
 end
 
 --- Truncate s from both ends to at most max display columns, placing "…"

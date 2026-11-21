@@ -45,42 +45,22 @@ local function disp_width(s)
   return vim.fn.strdisplaywidth(s)
 end
 
-local function char_part(s, idx, len)
-  return vim.fn.strcharpart(s, idx, len)
-end
-
 --- Cut text so its display width is at most max_width.
+---
+--- Delegates the char-walking loop to ui/text (the single truncation
+--- authority) so the two lists in this plugin cannot disagree about how a
+--- budget is spent. The ellipsis marker differs on purpose: a column ends
+--- with "..." (three dots, the classic list look) while ui/text uses the
+--- one-cell "…". The marker's own width is subtracted here, which is what
+--- keeps `end_col` (a BYTE offset into the rendered cell) consistent with
+--- the text actually written.
+local ELLIPSIS = "..."
+
 --- @param text string
 --- @param max_width number
 --- @param ellipsis boolean  append "..." when truncating
 local function truncate(text, max_width, ellipsis)
-  if disp_width(text) <= max_width then return text end
-  if ellipsis and max_width > 3 then
-    local budget = max_width - 3
-    local kept = {}
-    local used = 0
-    local n = vim.fn.strchars(text)
-    for i = 0, n - 1 do
-      local ch = char_part(text, i, 1)
-      local w = disp_width(ch)
-      if used + w > budget then break end
-      used = used + w
-      kept[#kept + 1] = ch
-    end
-    return table.concat(kept) .. "..."
-  end
-  -- Hard cut to max_width display width.
-  local kept = {}
-  local used = 0
-  local n = vim.fn.strchars(text)
-  for i = 0, n - 1 do
-    local ch = char_part(text, i, 1)
-    local w = disp_width(ch)
-    if used + w > max_width then break end
-    used = used + w
-    kept[#kept + 1] = ch
-  end
-  return table.concat(kept)
+  return ui_text.truncate(text, max_width, { ellipsis = ellipsis and ELLIPSIS or "" })
 end
 
 local function cell_text(v)

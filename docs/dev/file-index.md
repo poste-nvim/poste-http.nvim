@@ -21,7 +21,7 @@
 | `event.lua` | In-process pub/sub bus (`on`/`once`/`emit`/`clear`), pcall-guarded handlers |
 | `health.lua` | `:checkhealth poste-http` |
 | `install.lua` | Parser build/install helpers (`ensure_parsers`, `force_build`) |
-| `util.lua` | Shared helpers — PRNG seeding, credential redaction (`redact_url_*`, `redacted_cmd`, `SENSITIVE_HEADERS`), shell escaping, job-output line reassembly, doc-preview float |
+| `util.lua` | Shared helpers — PRNG seeding, credential redaction (`redact_url_*`, `redacted_cmd`, `SENSITIVE_HEADERS`), shell escaping, `buf_dir(name)` (absolute directory a buffer's relative paths resolve against; anonymous buffers → cwd), job-output line reassembly, doc-preview float |
 
 `lua/poste.lua` (outside this directory) is the family root module: it just
 delegates to `poste-http` so `require("poste")` resolves without this repo
@@ -49,8 +49,8 @@ that hand-rolled floats used to apply unevenly).
 
 | File | Description |
 |------|-------------|
-| `columns.lua` | Column-aligned list layout: `render(rows, cols, opts)` → aligned lines + per-cell byte ranges for extmarks. Per-column align (left/right), fixed/max/flex widths, ellipsis truncation, display-width aware (CJK-safe) |
-| `text.lua` | Display-width aware truncation: `truncate(s, max)` (end `…`) and `middle(s, max)` (middle `…`). Single source replacing the byte/char-based copies |
+| `columns.lua` | Column-aligned list layout: `render(rows, cols, opts)` → aligned lines + per-cell byte ranges for extmarks. Per-column align (left/right), fixed/max/flex widths, display-width aware (CJK-safe). Cell text is truncated via `ui/text.truncate` with a `...` marker (the one-cell `…` is the rest-of-UI default) |
+| `text.lua` | Display-width aware truncation: `truncate(s, max, opts)` (end marker, default `…`, `opts.ellipsis` overrides it and its width is charged to the budget; `false`/`""` = hard cut) and `middle(s, max)` (middle `…`). Single truncation implementation for the plugin |
 | `semantics.lua` | HTTP semantics → highlight groups: `method_hl(method)`, `status_hl(status)`. Single mapping source (groups defined in `http/highlights.lua`) |
 | `winbar.lua` | Winbar tab rows: `render_tabs(tabs, active_id)` and tab cycling `cycle(tabs, current_id, direction)` |
 | `render.lua` | Scratch-buffer line writer: `set_lines(buf, lines, opts)` — modifiable toggle + optional filetype |
