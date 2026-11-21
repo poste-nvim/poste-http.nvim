@@ -185,3 +185,51 @@ describe("diagnostics.update_diagnostics", function()
     assert.is_true(found)
   end)
 end)
+describe("ts_query.query_nodes capture names", function()
+  local buf
+
+  before_each(function()
+    buf = vim.api.nvim_create_buf(false, true)
+    vim.bo[buf].filetype = "poste_http"
+    vim.api.nvim_buf_set_lines(buf, 0, -1, false, {
+      "### Login",
+      "GET https://api.example.com/login",
+    })
+  end)
+
+  after_each(function()
+    vim.api.nvim_buf_delete(buf, { force = true })
+  end)
+
+  -- Regression: names used to be read by scanning the query TEXT for
+  -- `@name`, so a capture mentioned twice (once in a predicate) shifted
+  -- every id and `@nm` captures were reported as the preceding name.
+  it("keeps capture names aligned when a predicate mentions a capture", function()
+    local results = ts_query.query_nodes(buf, [[
+      (request_line (method) @m)
+      (#eq? @m "GET")
+      (request_block (request_name) @nm)
+    ]])
+    assert.is_true(#results > 0)
+    local names = {}
+    for _, match in ipairs(results) do
+      for _, cap in ipairs(match.captures) do
+        names[cap.name] = true
+      end
+    end
+    assert.is_truthy(names.m)
+    assert.is_truthy(names.nm)
+  end)
+
+  it("does not alias one capture name onto another when names repeat", function()
+    local results = ts_query.query_nodes(buf, [[
+      (request_name) @a
+      (method) @a
+    ]])
+    for _, match in ipairs(results) do
+      for _, cap in ipairs(match.captures) do
+        assert.equals("a", cap.name)
+      end
+    end
+  end)
+end)

@@ -100,24 +100,46 @@ function M.parent_of_type(node, ...)
   return nil
 end
 
-local function parse_capture_names(query_string)
-  local names = {}
-  for name in query_string:gmatch("@(%w+)") do
-    table.insert(names, name)
-  end
-  return names
+--- Compiled-query cache: tree-sitter queries are compiled from a string, and
+--- completion/nav re-issue the same handful of queries on every keystroke.
+--- Compilation is the expensive part, so key by query string (cleared with
+--- the rest of the module's caches when the parser changes).
+local query_cache = {}
+
+local function get_query(query_string)
+  local cached = query_cache[query_string]
+  if cached then return cached end
+  local ok, query = pcall(vim.treesitter.query.parse, LANG, query_string)
+  if not ok then return nil end
+  query_cache[query_string] = query
+  return query
+end
+
+--- Forget compiled queries (tests, and after a user re-installs the parser).
+function M._clear_query_cache()
+  query_cache = {}
+end
+
+--- Capture id → name for one compiled query.
+---
+--- Reading names by scanning the query TEXT (`gmatch("@(%w+)")`) is wrong the
+--- moment a capture appears twice or a predicate mentions one: the scan
+--- counts predicate occurrences too, so ids shift and `@name` matches were
+--- reported as whatever capture preceded them. `query.captures` is the
+--- parser's own 1-based list and already deduplicates repeated names.
+local function capture_name(query, id)
+  return query.captures[id]
 end
 
 local function collect_matches(root, buf, query_string, start_row, end_row)
-  local ok, query = pcall(vim.treesitter.query.parse, LANG, query_string)
-  if not ok then return {} end
-  local capture_names = parse_capture_names(query_string)
+  local query = get_query(query_string)
+  if not query then return {} end
   local results = {}
   for pattern, match in query:iter_matches(root, buf, start_row, end_row) do
     local captures = {}
     for id, nodes in pairs(match) do
       if type(id) == "number" and nodes then
-        local name = capture_names[id] or query.captures[id] or query.captures[id + 1]
+        local name = capture_name(query, id)
         if name then
           for _, node in ipairs(nodes) do
             table.insert(captures, { name = name, node = node })
