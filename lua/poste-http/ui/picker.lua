@@ -74,13 +74,13 @@ function M.open(items, prompt, on_select)
     if not win or not vim.api.nvim_win_is_valid(win) then return end
     vim.api.nvim_win_call(win, function()
       local saved = vim.fn.winsaveview()
-      local height = vim.api.nvim_win_get_height(win)
+      local win_height = vim.api.nvim_win_get_height(win)
       local item_row = selected_idx + 1          -- buffer row (1-indexed)
-      local bottom = saved.topline + height - 1
+      local bottom = saved.topline + win_height - 1
       if item_row < saved.topline then
         saved.topline = item_row
       elseif item_row > bottom then
-        saved.topline = item_row - height + 1
+        saved.topline = item_row - win_height + 1
       end
       saved.topline = math.max(1, saved.topline)
       vim.fn.winrestview(saved)

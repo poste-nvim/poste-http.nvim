@@ -33,8 +33,6 @@ describe("outline stale source window (2026-10-28 round)", function()
 end)
 
 describe("outline highlight scope", function()
-  local harness = require("helpers.gui_harness")
-
   before_each(function()
     harness.setup()
     package.loaded["poste-http.http.outline"] = nil
