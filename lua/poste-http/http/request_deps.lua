@@ -1,6 +1,6 @@
 local state = require("poste-http.state")
 local util = require("poste-http.util")
-local curl_exec = require("poste-http.http.curl_exec")
+local executors = require("poste-http.http.executors")
 local describe = require("poste-http.http.describe")
 local assertions = require("poste-http.http.assertions")
 local scripts = require("poste-http.http.scripts")
@@ -220,7 +220,7 @@ local function execute_dependent_request_async(buf, file, env_name, dep_req, dep
     return
   end
 
-  state.log("INFO", string.format("Executing dependency '%s' via curl", dep_req.name))
+  state.log("INFO", string.format("Executing dependency '%s'", dep_req.name))
 
   local blocks = describe.describe_content(dep_block_text, file)
   if not blocks or #blocks == 0 then
@@ -260,7 +260,7 @@ local function execute_dependent_request_async(buf, file, env_name, dep_req, dep
 
   local buf_dir = util.buf_dir(file)
 
-  curl_exec.execute({
+  executors.run({
     method = method,
     url = url,
     headers = global_headers.merge(resolved_headers, resolver),
@@ -268,7 +268,7 @@ local function execute_dependent_request_async(buf, file, env_name, dep_req, dep
     buf_dir = buf_dir,
     timeout = state.config.timeout,
   }, function(response)
-    -- Same gate as run.lua's handle_curl_response: .error covers curl_exec's
+    -- Same gate as run.lua's response handler: .error covers the executor's
     -- own failures (no URL, unwritable temp file); a network-level failure
     -- (timeout, DNS, refused) comes back as parse_error's canonical
     -- response with protocol="error", status=0 and NO .error field. That

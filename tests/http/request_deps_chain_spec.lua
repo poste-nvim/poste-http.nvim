@@ -12,7 +12,7 @@
 --- value containing a newline silently dropped every line after it in the
 --- block (e.g. an `X-Keep` header following a multi-line body ref).
 local request_deps = require("poste-http.http.request_deps")
-local curl_exec = require("poste-http.http.curl_exec")
+local executors = require("poste-http.http.executors")
 
 local function resolve_impl(content, block_line)
   local result
@@ -33,11 +33,11 @@ describe("request_deps chain state across runs (real pipeline entry)", function(
   local orig_execute
 
   before_each(function()
-    orig_execute = curl_exec.execute
+    orig_execute = executors.run
   end)
 
   after_each(function()
-    curl_exec.execute = orig_execute
+    executors.run = orig_execute
     request_deps.cache_response("dep_one", nil)
     request_deps.cache_response("dep_two", nil)
     request_deps._dep_chain = nil
@@ -47,7 +47,7 @@ describe("request_deps chain state across runs (real pipeline entry)", function(
     -- Every dep "executes" through the stub; the fake curl records which
     -- names were requested so the assertion is meaningful.
     local executed = {}
-    curl_exec.execute = function(req, cb)
+    executors.run = function(req, cb)
       executed[#executed + 1] = req.url
       cb(fake_response('{"ok":true}'))
     end
@@ -89,7 +89,7 @@ describe("request_deps chain state across runs (real pipeline entry)", function(
   it("does not cache a network-failed dependency response", function()
     -- parse_error's canonical shape for a network-level failure: protocol
     -- "error", status 0, ok false — and NO .error field (that one is only
-    -- for curl_exec's own failures). Caching this shape used to poison the
+    -- for an executor's own failures). Caching this shape used to poison the
     -- session: every later run hit the cache short-circuit and could never
     -- recover until the dependency was re-run by hand.
     local wire_error = {
@@ -99,7 +99,7 @@ describe("request_deps chain state across runs (real pipeline entry)", function(
       metadata = { method = "GET", exit_code = "28", verbose = "timeout" },
     }
     local executed = 0
-    curl_exec.execute = function(req, cb)
+    executors.run = function(req, cb)
       executed = executed + 1
       cb(vim.deepcopy(wire_error))
     end
@@ -130,8 +130,8 @@ describe("request_deps chain state across runs (real pipeline entry)", function(
     assert.equals(2, executed, "the second run must re-execute the failed dep")
   end)
 
-  it("does not cache a dependency whose curl_exec reported its own error", function()
-    curl_exec.execute = function(req, cb)
+  it("does not cache a dependency whose executor reported its own error", function()
+    executors.run = function(req, cb)
       cb({ error = "No URL provided" })
     end
 
