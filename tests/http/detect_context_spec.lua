@@ -307,6 +307,32 @@ describe("detect_context", function()
         assert.equals("variable", ctx)
         assert.equals("now", extra)
       end)
+
+      it("returns 'variable' for an unclosed {{ in a request URL", function()
+        local line = "GET /x?q={{base_"
+        local buf = block_buf({ "### ", line })
+        if not ts_query.is_available(buf) then
+          vim.api.nvim_buf_delete(buf, { force = true })
+          return -- parser not installed, skip
+        end
+        local ctx, extra = detect_context(line, buf, 2, #line)
+        vim.api.nvim_buf_delete(buf, { force = true })
+        assert.equals("variable", ctx)
+        assert.equals("base_", extra)
+      end)
+
+      it("returns 'variable' for an unclosed {{ in a header value", function()
+        local line = "Authorization: Bearer {{tok"
+        local buf = block_buf({ "### ", line })
+        if not ts_query.is_available(buf) then
+          vim.api.nvim_buf_delete(buf, { force = true })
+          return -- parser not installed, skip
+        end
+        local ctx, extra = detect_context(line, buf, 2, #line)
+        vim.api.nvim_buf_delete(buf, { force = true })
+        assert.equals("variable", ctx)
+        assert.equals("tok", extra)
+      end)
     end)
 
     describe("with broken parser (falls back to regex)", function()

@@ -238,6 +238,11 @@ local function ts_detect_context(line_before_cursor, buf, cursor_line, cursor_co
   if parent_type == "request_line" then
     local grpc_ctx, grpc_extra = detect_grpc_request_target(line_before_cursor)
     if grpc_ctx then return grpc_ctx, grpc_extra end
+    -- An unclosed {{var}} in a URL/query is an ERROR-recovered node here;
+    -- the regex fallback handles it but tree-sitter used to return nil,
+    -- removing completion exactly where variables are typed.
+    local var_ctx, var_extra = unclosed_variable_completion(line_before_cursor)
+    if var_ctx then return var_ctx, var_extra end
     if node_type == "url" or node_type == "url_path" or node_type == "query_string" then
       return nil
     end
@@ -253,6 +258,8 @@ local function ts_detect_context(line_before_cursor, buf, cursor_line, cursor_co
   end
 
   if parent_type == "header" then
+    local var_ctx, var_extra = unclosed_variable_completion(line_before_cursor)
+    if var_ctx then return var_ctx, var_extra end
     local header_key = ts_query.find_child_by_type(parent, "header_key")
     local key_text = header_key and ts_query.node_text(header_key, buf) or ""
     if node_type == "header_value" then
