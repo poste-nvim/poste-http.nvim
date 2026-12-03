@@ -33,8 +33,12 @@ end
 local function request_line_of(lines, start_line, end_line)
   for i = start_line, end_line do
     local t = vim.trim(lines[i] or "")
+    -- `@var = …`, `<<prompt`, and `###` are block preambles, not the request
+    -- line: treating `@limit = 20` as the method made a GET behind a block
+    -- variable look non-read-only.
     if t ~= "" and not t:match("^#") and not t:match("^<") and not t:match("^>")
-      and not t:match("^//") then
+      and not t:match("^//") and not t:match("^@") and not t:match("^<<")
+      and not t:match("^###") then
       return t
     end
   end

@@ -144,6 +144,11 @@ describe("ai.blocks.method_of_text", function()
     assert.equals("GET", blocks.method_of_text("### X\n# comment\n< {% script %}\nGET /x\n"))
   end)
 
+  it("skips @var and prompt preambles", function()
+    assert.equals("GET", blocks.method_of_text("### X\n@limit = 20\n<<prompt\nGET /x\n"))
+    assert.equals("GET /x", blocks.title_of_text("### X\n@limit = 20\nGET /x\n"))
+  end)
+
   it("returns nil for non-request text", function()
     assert.is_nil(blocks.method_of_text("### X\n# nothing here\n"))
     assert.is_nil(blocks.method_of_text(nil))
