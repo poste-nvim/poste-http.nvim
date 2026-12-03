@@ -7,6 +7,15 @@ local M = {}
 local TOKEN = "^req/([%w%-_%.]+)$"
 local MAX_CANDIDATES = 50
 
+--- Mention tokens (`@[%S]+` in poste-ai) cannot contain spaces, but request
+--- names can (`### Get users`). Complete with a slug and resolve either the
+--- slug or the raw name.
+--- @param name string
+--- @return string
+local function slugify(name)
+  return (tostring(name):gsub("%s+", "-"))
+end
+
 --- Classify a @token. Non-matches return nil so the generic chat falls back
 --- to file mentions.
 --- @param token string text after the @
@@ -65,7 +74,16 @@ end
 --- @return string|nil md, string|nil err
 function M.resolve_from_content(name, content, file)
   local blocks_mod = require("poste-http.ai.blocks")
-  local block = blocks_mod.find_block(blocks_mod.list_requests(content), name)
+  local blocks = blocks_mod.list_requests(content)
+  local block = blocks_mod.find_block(blocks, name)
+  if not block then
+    for _, b in ipairs(blocks) do
+      if slugify(b.name) == name then
+        block = b
+        break
+      end
+    end
+  end
   if not block then return nil, ("request %q not found"):format(name) end
   local text = blocks_mod.block_text(vim.split(content, "\n", { plain = true }), block)
   return ("`%s:%d` — request `%s`:\n```http\n%s\n```"):format(file, block.start_line, block.name, text)
@@ -80,7 +98,7 @@ function M.complete(prefix, cb)
   local seen = {}
   for _, src in ipairs(M.sources(current_scope())) do
     for _, b in ipairs(blocks_mod.list_requests(src.content)) do
-      local label = "req/" .. b.name
+      local label = "req/" .. slugify(b.name)
       if not seen[label] and label:sub(1, #prefix) == prefix then
         seen[label] = true
         local desc = vim.trim(((b.method or "?") .. " " .. (b.path or "")))

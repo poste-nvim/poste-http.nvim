@@ -38,6 +38,31 @@ describe("ai.mentions.resolve_from_content", function()
     assert.is_nil(md)
     assert.truthy(err:match("not found"))
   end)
+
+  it("resolves a slug for a request name containing spaces", function()
+    local md, err = mentions.resolve_from_content("Get-users", CONTENT, "api.http")
+    assert.is_nil(err)
+    assert.truthy(md:match("request `Get users`"))
+  end)
+end)
+
+describe("ai.mentions.complete", function()
+  it("emits a mention-safe label for a name with spaces", function()
+    local buf = vim.api.nvim_create_buf(false, true)
+    vim.api.nvim_buf_set_lines(buf, 0, -1, false, vim.split(CONTENT, "\n", { plain = true }))
+    vim.bo[buf].filetype = "poste_http"
+    vim.api.nvim_buf_set_name(buf, vim.fn.fnamemodify("mentions-complete.http", ":p"))
+    vim.api.nvim_set_current_buf(buf)
+
+    local got
+    mentions.complete("req/Get", function(items) got = items end)
+    local labels = {}
+    for _, item in ipairs(got or {}) do labels[item.label] = true end
+    assert.is_true(labels["req/Get-users"], "the label must survive the @[%S]+ token")
+    assert.is_nil(labels["req/Get users"], "spaces cannot appear in a mention token")
+
+    vim.api.nvim_buf_delete(buf, { force = true })
+  end)
 end)
 
 describe("ai.mentions.sources", function()
