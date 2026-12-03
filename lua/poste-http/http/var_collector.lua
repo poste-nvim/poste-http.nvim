@@ -24,7 +24,7 @@ function M.collect_all_vars(buf, cursor_line)
   end
 
   -- Environment variables (from env.json)
-  for k, _ in pairs(cache.collect_env_vars()) do
+  for k, _ in pairs(cache.collect_env_vars(buf)) do
     vars[k] = true
   end
 

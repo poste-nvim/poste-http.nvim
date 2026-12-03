@@ -103,7 +103,7 @@ function M.build_script_variable_items(line_text, buf, cursor_line)
       })
     end
   elseif prefix_match == "env" then
-    local env_vars = cache.collect_env_vars()
+    local env_vars = cache.collect_env_vars(buf)
     for name in pairs(env_vars) do
       table.insert(items, {
         label = "env." .. name,
@@ -248,7 +248,7 @@ function M._get_variable_items(after_open, buf, cursor_line)
     end
   end
 
-  local env_vars = cache.collect_env_vars()
+  local env_vars = cache.collect_env_vars(buf)
   for name in pairs(env_vars) do
     if not all_vars[name] then
       all_vars[name] = "env"

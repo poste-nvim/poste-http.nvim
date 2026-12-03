@@ -375,8 +375,11 @@ function M.collect_script_set_vars(buf, cursor_line)
 end
 
 --- Get environment variables from env.json (cached by path + mtime + env).
-function M.collect_env_vars()
-  local bufname = vim.api.nvim_buf_get_name(0)
+--- @param buf number|nil  Buffer whose directory anchors the upward walk
+---   (default: current buffer). Completion passes the buffer it is completing
+---   for, not whatever happens to be focused.
+function M.collect_env_vars(buf)
+  local bufname = vim.api.nvim_buf_get_name(buf or 0)
   if bufname == "" then return {} end
 
   local dir = vim.fn.fnamemodify(bufname, ":h")
