@@ -226,4 +226,20 @@ function M.status()
   return "not registered"
 end
 
+--- Measure one completion pass and notify the result.
+--- `:PosteHttpCmpProfile` documented this command but called a missing
+--- `completion.profile`, so invoking it raised "attempt to call a nil value".
+function M.profile()
+  local buf = vim.api.nvim_get_current_buf()
+  local cursor = vim.api.nvim_win_get_cursor(0)
+  local line = vim.api.nvim_buf_get_lines(buf, cursor[1] - 1, cursor[1], false)[1] or ""
+  local prefix = line:sub(1, cursor[2])
+  local started = (vim.uv or vim.loop).hrtime()
+  local items = item_builder.get_items_for_context(prefix, buf, cursor[1], cursor[2])
+  local elapsed_ms = ((vim.uv or vim.loop).hrtime() - started) / 1e6
+  require("poste-http.ui.notify").notify(
+    string.format("completion: %d items in %.2f ms", #(items or {}), elapsed_ms),
+    vim.log.levels.INFO)
+end
+
 return M

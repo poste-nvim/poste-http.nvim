@@ -66,6 +66,20 @@ describe("commands", function()
     package.loaded["poste-http.install"] = nil
   end)
 
+  it("PosteHttpCmpProfile calls an existing completion.profile", function()
+    -- The command was registered against a function that never existed, so
+    -- invoking it raised "attempt to call field 'profile' (a nil value)".
+    local completion = require("poste-http.http.completion")
+    assert.is_function(completion.profile)
+    local commands = require("poste-http.commands")
+    commands.setup()
+    local cmd = harness.get_user_commands()["PosteHttpCmpProfile"]
+    assert.truthy(cmd, "command registered")
+    assert.has_no_errors(function()
+      cmd.callback({ args = "", line1 = 0, line2 = 0, range = 0 })
+    end)
+  end)
+
   it("never registers a command without the PosteHttp prefix", function()
     local commands = require("poste-http.commands")
     commands.setup()
