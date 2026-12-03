@@ -60,6 +60,18 @@ describe("collect_script_variables", function()
     assert.equals("https://api.example.com/users", result.variables._url)
   end)
 
+  it("degrades a non-table env section to {} instead of raising", function()
+    local dir = vim.fn.tempname()
+    vim.fn.mkdir(dir, "p")
+    local fd = io.open(dir .. "/env.json", "w")
+    fd:write('{"dev": 42}')
+    fd:close()
+    buf = with_buf(dir .. "/env_spec.http")
+    local result = scripts.collect_script_variables("### Get\nGET /x", 1, 2, dir)
+    assert.same({}, result.env)
+    vim.fn.delete(dir, "rf")
+  end)
+
   it("resolves spaced {{ base }} refs in var values (trim-before-lookup)", function()
     -- VarResolver:substitute trims the captured name; the script layer's
     -- private resolver used to look the SPACED name up verbatim, so

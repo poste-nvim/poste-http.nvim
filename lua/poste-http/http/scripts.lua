@@ -37,7 +37,10 @@ local function read_env_vars(env_name, file_dir)
       local content = f:read("*a")
       f:close()
       local ok, data = pcall(vim.json.decode, content)
-      if ok and type(data) == "table" and data[env_name] then
+      -- The env SECTION must be a table: `{"dev": 42}` used to hand the raw
+      -- number to the script sandbox, and the first layer lookup
+      -- (`self.env[name]`) raised on it. Same guard as vars.load_env_vars.
+      if ok and type(data) == "table" and type(data[env_name]) == "table" then
         return data[env_name]
       end
     end

@@ -24,6 +24,18 @@ describe("ts_query.feature_enabled", function()
   end)
 end)
 
+describe("poste-http.setup use_treesitter = true", function()
+  it("normalizes the documented boolean form without raising", function()
+    state.config.use_treesitter = false
+    local ok, err = pcall(function()
+      require("poste-http").setup({ use_treesitter = true })
+    end)
+    assert.is_true(ok, tostring(err))
+    assert.is_true(ts_query.feature_enabled("nav"))
+    assert.is_true(ts_query.feature_enabled("diagnostics"))
+  end)
+end)
+
 describe("ts_query.enabled_for", function()
   after_each(function()
     state.config.use_treesitter = true

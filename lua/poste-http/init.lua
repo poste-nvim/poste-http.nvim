@@ -36,13 +36,25 @@ function M.setup(opts)
     state.current_env = opts.default_env
   end
 
+  -- `use_treesitter = true` is the documented "enable every feature" form;
+  -- feeding the boolean to tbl_deep_extend raised "expected table, got
+  -- boolean" before the rest of setup ran.
+  local ts_opts = state.config.use_treesitter
+  if ts_opts == true then
+    ts_opts = {
+      nav = true, context_detector = true, outline = true,
+      folding = true, diagnostics = true,
+    }
+  elseif type(ts_opts) ~= "table" then
+    ts_opts = {}
+  end
   state.config.use_treesitter = vim.tbl_deep_extend("force", {
     nav = false,
     context_detector = false,
     outline = false,
     folding = false,
     diagnostics = false,
-  }, state.config.use_treesitter or {})
+  }, ts_opts)
 
   -- Re-apply highlight groups so `highlights = {}` passed in this setup()
   -- call lands immediately instead of waiting for the ColorScheme/VimEnter
