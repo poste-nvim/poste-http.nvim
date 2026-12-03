@@ -248,9 +248,19 @@ function M.focus(scope)
   if buf then
     content = table.concat(vim.api.nvim_buf_get_lines(buf, 0, -1, false), "\n")
   else
-    local ok, read = pcall(vim.fn.readfile, file)
-    if not ok or type(read) ~= "table" then return nil end
-    content = table.concat(read, "\n")
+    -- An open (possibly edited, unsaved) buffer wins over the on-disk copy:
+    -- scope.file names the active .http file, and quoting stale disk text
+    -- made the chat describe the previous version of the request.
+    local existing = vim.fn.bufnr(file)
+    if existing ~= -1 and vim.api.nvim_buf_is_valid(existing)
+      and vim.api.nvim_buf_is_loaded(existing) then
+      buf = existing
+      content = table.concat(vim.api.nvim_buf_get_lines(buf, 0, -1, false), "\n")
+    else
+      local ok, read = pcall(vim.fn.readfile, file)
+      if not ok or type(read) ~= "table" then return nil end
+      content = table.concat(read, "\n")
+    end
   end
 
   local lines = vim.split(content, "\n", { plain = true })

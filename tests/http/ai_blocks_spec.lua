@@ -251,6 +251,24 @@ describe("ai.blocks.focus", function()
     vim.fn.delete(path)
   end)
 
+  it("prefers an open unsaved buffer over stale disk content", function()
+    local path = vim.fn.tempname() .. ".http"
+    vim.fn.writefile({ "### Disk", "GET /disk" }, path)
+
+    local buf = vim.api.nvim_create_buf(true, true)
+    vim.api.nvim_buf_set_name(buf, path)
+    vim.api.nvim_buf_set_lines(buf, 0, -1, false, { "### Edited", "GET /edited" })
+    vim.bo[buf].filetype = "poste_http"
+
+    local focus = blocks.focus({ file = path })
+    assert.truthy(focus)
+    assert.matches("### Edited", focus.content)
+    assert.is_nil(focus.content:find("### Disk", 1, true))
+
+    vim.api.nvim_buf_delete(buf, { force = true })
+    vim.fn.delete(path)
+  end)
+
   it("returns nil without any focus source", function()
     state.last_request = nil
     local cur = vim.api.nvim_get_current_buf()
