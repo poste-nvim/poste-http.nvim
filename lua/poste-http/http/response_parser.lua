@@ -1,5 +1,38 @@
 local M = {}
 
+local SENSITIVE_HEADERS = {
+  ["authorization"] = true,
+  ["proxy-authorization"] = true,
+  ["cookie"] = true,
+}
+
+--- Redact credential-bearing request headers from a curl `-v` transcript.
+--- The transcript is persisted with history (`metadata.verbose`) and rendered
+--- in the Verbose tab, so `> Authorization: Bearer …` and `> Cookie: …` would
+--- otherwise be written to disk verbatim. Connection/TLS lines are untouched.
+--- @param verbose string
+--- @return string
+local function redact_verbose_headers(verbose)
+  if type(verbose) ~= "string" or verbose == "" then return verbose end
+  local out = {}
+  local pos = 1
+  while pos <= #verbose do
+    local nl = verbose:find("\n", pos, true)
+    local line = nl and verbose:sub(pos, nl - 1) or verbose:sub(pos)
+    pos = nl and (nl + 1) or (#verbose + 1)
+    line = line:gsub("\r$", "")
+    -- curl marks hop lines with "> " (request) or "< " (response); only
+    -- those carry headers. "*" lines are connection diagnostics.
+    local prefix, header = line:match("^(%s*[<>]%s*)(.*)$")
+    local name = header and header:match("^([%w%-]+)%s*:")
+    if name and SENSITIVE_HEADERS[name:lower()] then
+      line = prefix .. name .. ": [REDACTED]"
+    end
+    out[#out + 1] = line
+  end
+  return table.concat(out, "\n")
+end
+
 local function http_reason(status)
   local reasons = {
     [100] = "Continue", [101] = "Switching Protocols", [102] = "Processing",
@@ -256,7 +289,7 @@ function M.parse_response(headers_file, stdout_data, stderr_data, start_hires, m
     metadata = {
       method = method or "",
       redirect_count = redirect_count,
-      verbose = verbose,
+      verbose = redact_verbose_headers(verbose),
     },
   }
 
@@ -307,10 +340,11 @@ function M.parse_error(headers_file, stdout_data, stderr_data, start_hires, meth
   end
 
   local parsed = parse_headers_file(headers_text)
+  local safe_stderr = redact_verbose_headers(stderr)
 
   local display_body = body
   if display_body == "" then
-    display_body = stderr
+    display_body = safe_stderr
   end
 
   return {
@@ -330,9 +364,9 @@ function M.parse_error(headers_file, stdout_data, stderr_data, start_hires, meth
     ok = false,
     metadata = {
       method = method or "",
-      error = stderr,
+      error = safe_stderr,
       exit_code = tostring(exit_code),
-      verbose = stderr,
+      verbose = safe_stderr,
     },
   }
 end

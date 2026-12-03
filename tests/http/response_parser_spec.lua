@@ -116,6 +116,34 @@ describe("parse_error", function()
   end)
 end)
 
+describe("verbose transcript credential redaction", function()
+  it("masks request Authorization and Cookie values but keeps connection lines", function()
+    local r = parser.parse_response(nil, {}, {
+      "* Trying 127.0.0.1:8899...",
+      "> GET /x HTTP/1.1",
+      "> Authorization: Bearer SECRET",
+      "> Cookie: sid=TOPSECRET",
+      "> Accept: */*",
+      "< HTTP/1.1 200 OK",
+    }, nil, "GET", "https://x")
+    local v = r.metadata.verbose
+    assert.is_nil(v:find("SECRET", 1, true))
+    assert.is_nil(v:find("TOPSECRET", 1, true))
+    assert.truthy(v:find("> Accept: */*", 1, true))
+    assert.truthy(v:find("* Trying 127.0.0.1:8899...", 1, true))
+    assert.truthy(v:find("Authorization: [REDACTED]", 1, true))
+  end)
+
+  it("redacts the error transcript too", function()
+    local r = parser.parse_error(nil, {}, {
+      "> Authorization: Bearer LEAK",
+      "curl: (7) Failed to connect",
+    }, nil, "GET", 7, nil)
+    assert.is_nil(r.metadata.verbose:find("LEAK", 1, true))
+    assert.is_nil(r.metadata.error:find("LEAK", 1, true))
+  end)
+end)
+
 describe("parse_response redirect_count", function()
   local function write_count_file(content)
     local path = vim.fn.tempname() .. "_redirects"
