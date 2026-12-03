@@ -81,7 +81,9 @@ function M.format_body(r)
 
   -- Large text response: truncate and save to file
   if fmt_util.is_large_body(r.body) then
-    return fmt_util.save_body_to_file(r.body, r.content_type, r)
+    local result = fmt_util.save_body_to_file(r.body, r.content_type, r)
+    r._cached_body = result
+    return result
   end
 
   -- Form-urlencoded responses render as decoded key-value lines, matching

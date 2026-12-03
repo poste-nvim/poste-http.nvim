@@ -179,6 +179,30 @@ describe("format.util.generated_filename", function()
   end)
 end)
 
+describe("format.util.save_body_to_file", function()
+  local state = require("poste-http.state")
+  local saved_cache_dir, saved_preview
+
+  before_each(function()
+    saved_cache_dir = state.config.response_cache_dir
+    saved_preview = state.config.body_preview_lines
+    state.config.response_cache_dir = "/tmp/poste-save-body-test"
+  end)
+
+  after_each(function()
+    vim.fn.delete("/tmp/poste-save-body-test", "rf")
+    state.config.response_cache_dir = saved_cache_dir
+    state.config.body_preview_lines = saved_preview
+  end)
+
+  it("treats a non-positive preview budget as one line", function()
+    state.config.body_preview_lines = 0
+    local lines = fmt_util.save_body_to_file("a\nb\nc", "text/plain", {})
+    assert.equals("a", lines[1])
+    assert.matches("2 more lines", table.concat(lines, "\n"))
+  end)
+end)
+
 describe("format.util.attachment_filename", function()
   it("prefers the Content-Disposition filename", function()
     local fn = fmt_util.attachment_filename({

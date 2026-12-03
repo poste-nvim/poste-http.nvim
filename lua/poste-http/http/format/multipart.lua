@@ -2,6 +2,7 @@
 ---
 --- Extracted from the former format.lua god module.
 local data = require("poste-http.http.data")
+local text = require("poste-http.ui.text")
 
 local M = {}
 
@@ -119,7 +120,8 @@ function M.condense_multipart_body(body, content_type)
         local fn = hdr_str:match('filename="([^"]*)"') or "unknown"
         table.insert(result, string.format("[file: %s, %d bytes]", fn, #body_str))
       elseif #body_str > 500 then
-        table.insert(result, body_str:sub(1, 500) .. "\n... [truncated, " .. #body_str .. " bytes]")
+        table.insert(result, text.truncate(body_str, 500, { ellipsis = "…" })
+          .. "\n... [truncated, " .. #body_str .. " bytes]")
       else
         for l in body_str:gmatch("[^\r\n]+") do
           table.insert(result, l)

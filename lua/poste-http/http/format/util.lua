@@ -64,7 +64,10 @@ end
 function M.save_body_to_file(body, content_type, r)
   if type(body) ~= "string" then return { "(no body to dump)" } end
   local cfg = state.config or {}
-  local preview_lines = tonumber(cfg.body_preview_lines) or 20
+  -- A non-positive preview budget would render no preview line at all, so
+  -- the "N more lines" footer claimed nothing was hidden while the whole
+  -- body was. Treat it as a floor, not a value.
+  local preview_lines = math.max(1, tonumber(cfg.body_preview_lines) or 20)
   local cache_dir = cfg.response_cache_dir or vim.fn.stdpath("cache") .. "/poste_res"
   vim.fn.mkdir(cache_dir, "p")
   -- Millisecond suffix from hrtime: strftime %6N is a glibc extension and

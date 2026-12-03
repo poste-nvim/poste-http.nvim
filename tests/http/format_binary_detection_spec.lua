@@ -117,6 +117,35 @@ describe("format.detect_filetype structured suffixes", function()
   end)
 end)
 
+describe("format_body large text caching", function()
+  local saved_cache_dir, saved_max
+
+  before_each(function()
+    saved_cache_dir = state.config.response_cache_dir
+    saved_max = state.config.max_body_preview_size
+    state.config.response_cache_dir = "/tmp/poste-large-body-test"
+    state.config.max_body_preview_size = 4
+  end)
+
+  after_each(function()
+    vim.fn.delete("/tmp/poste-large-body-test", "rf")
+    state.config.response_cache_dir = saved_cache_dir
+    state.config.max_body_preview_size = saved_max
+  end)
+
+  it("does not write another dump when the body is rendered again", function()
+    local r = { body = "line one\nline two\n", content_type = "text/plain", headers = {} }
+    body_mod.format_body(r)
+    local first = r.metadata and r.metadata.file_path
+    assert.is_not_nil(first)
+
+    body_mod.format_body(r)
+    assert.equals(first, r.metadata.file_path)
+    local files = vim.fn.readdir("/tmp/poste-large-body-test")
+    assert.equals(1, #files, "the cached render must not dump a second file")
+  end)
+end)
+
 describe("verbose Query Parameters decoding", function()
   it("keeps an encoded literal plus (%2B) as a plus", function()
     -- The old inline decode ran %XX before '+', so %2B collapsed into a

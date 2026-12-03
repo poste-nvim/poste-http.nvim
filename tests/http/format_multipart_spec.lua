@@ -25,6 +25,25 @@ describe("condense_multipart_body with pattern-magic boundary chars", function()
   end)
 end)
 
+describe("condense_multipart_body long text parts", function()
+  it("truncates on character boundaries, never mid UTF-8", function()
+    local ct = "multipart/form-data; boundary=B"
+    local long = string.rep("中", 300)
+    local body = table.concat({
+      "--B",
+      'Content-Disposition: form-data; name="text"',
+      "",
+      long,
+      "--B--",
+    }, "\r\n")
+
+    local out = multipart.condense_multipart_body(body, ct)
+    -- A byte slice could end in the middle of a 3-byte CJK glyph; every
+    -- codepoint must still decode after the truncation.
+    assert.matches("中…\n%.%.%. %[truncated, %d+ bytes%]", out)
+  end)
+end)
+
 describe("strip_request_preamble with CRLF content", function()
   it("finds the blank separator when lines carry trailing \\r", function()
     local raw = "POST https://api.example.com\r\nContent-Type: application/json\r\n\r\n{\"a\":1}\r\n"

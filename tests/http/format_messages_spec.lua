@@ -47,3 +47,15 @@ describe("format.messages.format_messages", function()
     assert.matches("→ hello", table.concat(lines, "\n"))
   end)
 end)
+
+describe("format.format_view messages dispatch", function()
+  it("returns exactly lines and filetype", function()
+    local format = require("poste-http.http.format")
+    local lines, ft, extra = format.format_view("messages", {
+      metadata = { frames = { sent = {}, received = { "pong" } } },
+    }, {})
+    assert.is_true(#lines > 0)
+    assert.equals("text", ft)
+    assert.is_nil(extra)
+  end)
+end)

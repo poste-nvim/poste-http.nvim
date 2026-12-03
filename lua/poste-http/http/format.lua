@@ -235,7 +235,7 @@ function M.format_view(view, r, opts)
     return lines, ft
   elseif view == "messages" then
     local messages_mod = require("poste-http.http.format.messages")
-    return messages_mod.format_messages(r), "text"
+    return messages_mod.format_messages(r)
   end
   return { "Unknown view: " .. view }, "text"
 end
