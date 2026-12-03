@@ -32,6 +32,58 @@ describe("outline stale source window (2026-10-28 round)", function()
   end)
 end)
 
+describe("outline highlight scope", function()
+  local harness = require("helpers.gui_harness")
+
+  before_each(function()
+    harness.setup()
+    package.loaded["poste-http.http.outline"] = nil
+  end)
+
+  after_each(function()
+    harness.teardown()
+  end)
+
+  it("CursorMoved only rewrites the current-row marker", function()
+    -- highlight_current used to clear and re-add every static method/name
+    -- highlight on every cursor move: O(items) work per keystroke.
+    local outline = require("poste-http.http.outline")
+    local src_buf = vim.api.nvim_create_buf(false, true)
+    vim.api.nvim_buf_set_lines(src_buf, 0, -1, false, {
+      "### One", "GET http://x/1", "", "### Two", "GET http://x/2",
+    })
+    local out_buf = vim.api.nvim_create_buf(false, true)
+    vim.bo[out_buf].modifiable = true
+    vim.api.nvim_buf_set_lines(out_buf, 0, -1, false, { "GET  /1", "GET  /2" })
+    local src_win = vim.api.nvim_get_current_win()
+    local out_win = vim.api.nvim_open_win(out_buf, false, {
+      relative = "editor", row = 1, col = 1, width = 20, height = 5,
+    })
+    outline._set_active_for_test({
+      src_buf = src_buf,
+      src_win = src_win,
+      out_buf = out_buf,
+      out_win = out_win,
+      items = {
+        { line = 1, method = "GET", name = "-one", _name_start = 5 },
+        { line = 4, method = "GET", name = "-two", _name_start = 5 },
+      },
+    })
+
+    harness.reset_calls()
+    outline._highlight_current_for_test()
+
+    local highlights = {}
+    for _, call in ipairs(harness.calls) do
+      if type(call) == "table" and call.hl_group then
+        table.insert(highlights, call)
+      end
+    end
+    assert.equals(1, #highlights, "only the current-row marker should be added")
+    assert.equals("PosteSymbolCurrent", highlights[1].hl_group)
+  end)
+end)
+
 describe("nav/ts var_ref match (2026-10-28 round)", function()
   it("the greedy {{(.+)}} form would mangle a two-ref value (pattern pinned)", function()
     -- nav/ts.lua's var_value handler used text:match("{{(.+)}}"): on

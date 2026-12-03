@@ -16,6 +16,7 @@ end
 
 local active = nil
 local hl_ns = vim.api.nvim_create_namespace("poste_outline")
+local current_ns = vim.api.nvim_create_namespace("poste_outline_current")
 
 local function ellipsis(s, max)
   return text.truncate(s, max)
@@ -288,6 +289,7 @@ local function render()
 
   ui_render.set_lines(active.out_buf, lines)
   vim.api.nvim_buf_clear_namespace(active.out_buf, hl_ns, 0, -1)
+  vim.api.nvim_buf_clear_namespace(active.out_buf, current_ns, 0, -1)
 
   for i, item in ipairs(items) do
     local m_end = max_method_width + 1
@@ -335,19 +337,15 @@ local function highlight_current()
 
   local current = find_current_item(items, cursor_line[1])
   local data_win = active.out_win
-  local max_method_width = active.max_method_width or 4
 
-  vim.api.nvim_buf_clear_namespace(active.out_buf, hl_ns, 0, -1)
-
+  -- Static method/name highlights belong to render(); only the current-row
+  -- marker changes on CursorMoved. Clearing/re-adding the whole namespace
+  -- here was O(items) buffer writes on every cursor move.
+  vim.api.nvim_buf_clear_namespace(active.out_buf, current_ns, 0, -1)
   for i, item in ipairs(items) do
-    local m_end = max_method_width + 1
-    vim.api.nvim_buf_add_highlight(active.out_buf, hl_ns, method_hl(item.method), i - 1, 0, m_end)
-    if item._name_start then
-      vim.api.nvim_buf_add_highlight(active.out_buf, hl_ns, "Comment", i - 1, item._name_start - 1, -1)
-    end
-
     if current and item.line == current.line then
-      vim.api.nvim_buf_add_highlight(active.out_buf, hl_ns, "PosteSymbolCurrent", i - 1, 0, -1)
+      vim.api.nvim_buf_add_highlight(active.out_buf, current_ns, "PosteSymbolCurrent", i - 1, 0, -1)
+      break
     end
   end
 
