@@ -119,6 +119,24 @@ M.global_headers_sources = {}
 M.script_variables_sources = {}
 M._exec_context = nil
 
+--- Run fn with `_exec_context` set for the duration, restoring the previous
+--- value even when fn raises. Script callbacks tag variable sources from this
+--- context; a leaked one made the next run attribute its variables to a
+--- finished request (and kept the dead buffer/file alive).
+--- @param context table
+--- @param fn function
+--- @return ...
+function M.with_exec_context(context, fn)
+  local saved = M._exec_context
+  M._exec_context = context
+  local ok, result = pcall(fn)
+  M._exec_context = saved
+  if not ok then
+    error(result, 0)
+  end
+  return result
+end
+
 M._json = {
   original_lines = nil,
   query = nil,

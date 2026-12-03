@@ -251,3 +251,29 @@ describe("state script variables", function()
     assert.equals(0, vim.tbl_count(state.script_variables))
   end)
 end)
+
+describe("state.with_exec_context", function()
+  after_each(function()
+    state._exec_context = nil
+  end)
+
+  it("installs the context for the call and restores the previous value", function()
+    state._exec_context = { file = "outer.http", line = 1 }
+    local seen
+    state.with_exec_context({ file = "inner.http", line = 9 }, function()
+      seen = state._exec_context
+    end)
+    assert.equals("inner.http", seen.file)
+    assert.equals("outer.http", state._exec_context.file)
+  end)
+
+  it("restores the previous value when the callback raises", function()
+    state._exec_context = { file = "outer.http", line = 1 }
+    assert.has_error(function()
+      state.with_exec_context({ file = "inner.http", line = 9 }, function()
+        error("boom")
+      end)
+    end, "boom")
+    assert.equals("outer.http", state._exec_context.file)
+  end)
+end)

@@ -282,10 +282,14 @@ local function handle_curl_response(response, ctx)
         local buf_lines = vim.api.nvim_buf_get_lines(src_buf, 0, -1, false)
         -- Both consumers index BUFFER lines, so they take the buffer-
         -- coordinate block end (ctx.block_end is content coordinates).
-        state._exec_context = { file = file, line = req_line, set_lines = scripts.scan_script_set_calls(buf_lines, ctx.block_start, ctx.buf_block_end) }
-        local assertion_line = find_assertion_line(src_buf, ctx.block_start, ctx.buf_block_end)
-        local assertion_results = run_and_store_assertions(response, assertion_code, script_vars, file, assertion_line)
-        state._exec_context = nil
+        local assertion_results = state.with_exec_context({
+          file = file,
+          line = req_line,
+          set_lines = scripts.scan_script_set_calls(buf_lines, ctx.block_start, ctx.buf_block_end),
+        }, function()
+          local assertion_line = find_assertion_line(src_buf, ctx.block_start, ctx.buf_block_end)
+          return run_and_store_assertions(response, assertion_code, script_vars, file, assertion_line)
+        end)
         local view_name = choose_view_tab(response, assertion_results)
         view.show_view(view_name)
         set_result_indicator(src_buf, req_line - 1, response, assertion_results)
@@ -530,9 +534,9 @@ local function execute_request(ctx, callback)
 
   if pre_script_code then
     local set_lines = scripts.scan_script_set_calls(vim.split(buf_content, "\n", { plain = true }), block_start, block_end)
-    state._exec_context = { file = file, line = block_start, set_lines = set_lines }
-    local pre_result = scripts.run_pre_script(pre_script_code, script_vars)
-    state._exec_context = nil
+    local pre_result = state.with_exec_context(
+      { file = file, line = block_start, set_lines = set_lines },
+      function() return scripts.run_pre_script(pre_script_code, script_vars) end)
     if pre_result.error then
       state.log("ERROR", pre_result.error)
       indicators.set_indicator(src_buf, req_line - 1, "error")
