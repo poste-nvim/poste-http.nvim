@@ -20,7 +20,11 @@ function M.ensure_cache_autocmd(buf)
   if cache_autocmds[buf] then return end
   cache_autocmds[buf] = true
   local group = vim.api.nvim_create_augroup("PosteCompletionCache_" .. buf, { clear = true })
-  vim.api.nvim_create_autocmd("BufDelete", {
+  -- BufWipeout matters as much as BufDelete: `nvim_buf_delete` on an
+  -- unloaded scratch buffer fires only BufWipeout (same lesson as
+  -- indicators.lua / folding.lua), so a wiped .http buffer used to leave its
+  -- cache entry behind for a reused bufnr.
+  vim.api.nvim_create_autocmd({ "BufDelete", "BufWipeout" }, {
     group = group,
     buffer = buf,
     callback = function()

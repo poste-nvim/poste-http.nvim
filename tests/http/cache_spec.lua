@@ -557,6 +557,26 @@ describe("buffer cache var names", function()
   end)
 end)
 
+describe("buffer cache eviction", function()
+  it("registers a BufWipeout hook, not only BufDelete", function()
+    local buf = vim.api.nvim_create_buf(false, true)
+    vim.api.nvim_buf_set_lines(buf, 0, -1, false, { "### Get", "GET /x" })
+    cache.get_buffer_cache(buf)
+
+    local events = {}
+    for _, ac in ipairs(vim.api.nvim_get_autocmds({
+      group = "PosteCompletionCache_" .. buf,
+      buffer = buf,
+    })) do
+      local evs = type(ac.event) == "table" and ac.event or { ac.event }
+      for _, ev in ipairs(evs) do events[ev] = true end
+    end
+    -- nvim_buf_delete on an unloaded scratch buffer fires only BufWipeout.
+    assert.is_true(events.BufWipeout)
+    vim.api.nvim_buf_delete(buf, { force = true })
+  end)
+end)
+
 describe("body file-include line typing (2026-10-28 round)", function()
   -- `< ./payload.json` is a body file include (the grammar and
   -- describe.is_body_file_include agree); only `< ./x.lua` is a pre-script.
