@@ -28,6 +28,17 @@ local M = {}
 -- Pipeline helpers
 ---------------------------------------------------------------------------
 
+--- History display name: the request name when it is non-blank, otherwise a
+--- stable fallback. `(name or "") ~= ""` treated a whitespace-only name as
+--- present and recorded a blank history row.
+--- @param name string|nil
+--- @param fallback string
+--- @return string
+local function history_name(name, fallback)
+  if type(name) == "string" and vim.trim(name) ~= "" then return name end
+  return fallback
+end
+
 --- Parts the unresolved-variable gate scans: URL, body, and every header's
 --- NAME and VALUE. Exposed for specs — the name side used to be missing, so
 --- a literal {{var}} header name went to curl verbatim (REVIEW-2026-09-17).
@@ -236,7 +247,7 @@ local function handle_curl_response(response, ctx)
         response_buf.reset_multi_response()
         emit_response(response, current_req_name, file, nil, nil)
         view.show_view("verbose")
-        local err_name = (current_req_name or "") ~= "" and current_req_name or ("Request #" .. req_line)
+        local err_name = history_name(current_req_name, "Request #" .. req_line)
         add_to_history(err_name, state.last_response, file)
         return
       end
@@ -298,7 +309,7 @@ local function handle_curl_response(response, ctx)
       -- while the request was in flight: the error path above logs history
       -- unconditionally, and history is the user's only durable trace of a
       -- completed request.
-      local hist_name = (current_req_name or "") ~= "" and current_req_name or ("Request #" .. req_line)
+      local hist_name = history_name(current_req_name, "Request #" .. req_line)
       add_to_history(hist_name, state.last_response, file)
     end)
     if not ok then
@@ -348,11 +359,11 @@ local function handle_directive_response(success, response, src_buf, indicator_l
 
       if type(response) == "table" and response[1] and response[1].response then
         for _, item in ipairs(response) do
-          local item_name = (item.name or "") ~= "" and item.name or ("Request #" .. (item.line or ""))
+          local item_name = history_name(item.name, "Request #" .. (item.line or ""))
           add_to_history(item_name, item.response, resolved.path or file)
         end
       else
-        add_to_history(resolved.request_name or "Import", response, resolved.path or file)
+        add_to_history(history_name(resolved.request_name, "Import"), response, resolved.path or file)
       end
     end)
     if not ok then
@@ -417,7 +428,7 @@ local function render_orchestration_result(result, ctx)
   for _, call in ipairs(result.calls or {}) do
     add_to_history(call.name, call.response, file)
   end
-  local hist_name = (current_req_name or "") ~= "" and current_req_name or ("Script #" .. tostring(req_line))
+  local hist_name = history_name(current_req_name, "Script #" .. tostring(req_line))
   add_to_history(hist_name, summary, file)
   state.finish_run()
 end
@@ -874,7 +885,7 @@ local function run_request_pipeline()
         end
 
         set_result_indicator(src_buf, exec_ctx.req_line - 1, script_response, nil)
-        local hist_name = (exec_ctx.current_req_name or "") ~= "" and exec_ctx.current_req_name or ("Script #" .. tostring(exec_ctx.req_line))
+        local hist_name = history_name(exec_ctx.current_req_name, "Script #" .. tostring(exec_ctx.req_line))
         add_to_history(hist_name, script_response, file)
         state.finish_run()
         return
@@ -912,5 +923,6 @@ M.make_error_response = make_error_response
 M.choose_view_tab = choose_view_tab
 M.render_orchestration_result = render_orchestration_result
 M.start_curl_exec = start_curl_exec -- exposed for tests
+M.history_name = history_name
 
 return M

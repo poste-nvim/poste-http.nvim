@@ -680,6 +680,20 @@ describe("run.unresolved_var_parts", function()
   end)
 end)
 
+describe("run.history_name", function()
+  local run = require("poste-http.http.run")
+
+  it("uses a non-blank request name unchanged", function()
+    assert.equals("Login", run.history_name("Login", "Request #3"))
+  end)
+
+  it("falls back for nil, empty and whitespace-only names", function()
+    assert.equals("Request #3", run.history_name(nil, "Request #3"))
+    assert.equals("Request #3", run.history_name("", "Request #3"))
+    assert.equals("Request #3", run.history_name("   ", "Request #3"))
+  end)
+end)
+
 describe("run success history on wiped buffer (2026-11-03 round)", function()
   local run, executors, history, view
   local orig_exec_run, orig_show_view, orig_add_entry
