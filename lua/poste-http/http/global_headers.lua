@@ -14,7 +14,11 @@ function M.merge(per_req_headers, resolver)
   end
 
   local merged = {}
-  local seen = {}
+  -- The first per-request header of a name REPLACES the global one; further
+  -- duplicates in the same request are appended. A name-keyed `seen` table
+  -- collapsed legal repeated headers (two Accept lines) whenever any global
+  -- header existed, while the no-globals fast path kept both.
+  local replaced = {}
 
   for name, raw_value in pairs(state.global_headers) do
     local resolved = raw_value
@@ -22,16 +26,16 @@ function M.merge(per_req_headers, resolver)
       resolved = resolver:substitute(raw_value)
     end
     table.insert(merged, { name, resolved })
-    seen[name:lower()] = #merged
+    replaced[name:lower()] = #merged
   end
 
   for _, h in ipairs(per_req_headers or {}) do
     local key = h[1]:lower()
-    if seen[key] then
-      merged[seen[key]] = h
+    if replaced[key] then
+      merged[replaced[key]] = h
+      replaced[key] = nil
     else
       table.insert(merged, h)
-      seen[key] = #merged
     end
   end
 

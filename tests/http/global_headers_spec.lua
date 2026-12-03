@@ -119,6 +119,18 @@ describe("global_headers.merge", function()
     assert.same({ "X-Global", "X-Global2" }, names)
   end)
 
+  it("keeps repeated per-request headers even when globals exist", function()
+    -- Header multiplicity is legal (two Accept lines); the name-keyed merge
+    -- collapsed them only in the branch that had a global header.
+    state.set_global_header("X-Global", "g1")
+    local result = global_headers.merge({ { "Accept", "a" }, { "Accept", "b" } })
+    local accepts = {}
+    for _, h in ipairs(result) do
+      if h[1]:lower() == "accept" then table.insert(accepts, h[2]) end
+    end
+    assert.same({ "a", "b" }, accepts)
+  end)
+
   it("resolves {{var}} in global header values when resolver given", function()
     state.set_global_header("Authorization", "Bearer {{token}}")
     local resolver = {
