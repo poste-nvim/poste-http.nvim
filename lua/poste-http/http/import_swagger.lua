@@ -136,6 +136,7 @@ function M.import_spec(spec_path, out_dir)
     end
   end
 
+  import_parser.add_auth_placeholders(file_vars, table.concat(blocks, "\n"))
   local file_vars_str = import_parser.generate_file_vars(file_vars)
   local http_content = file_vars_str .. table.concat(blocks, "\n")
   local env_vars = {}

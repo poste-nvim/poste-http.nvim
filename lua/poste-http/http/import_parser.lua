@@ -355,9 +355,28 @@ function M.run_importer(opts)
           on_cancel = function() end,
         })
       end)
+
     end,
     on_cancel = function() end,
   })
+end
+
+local AUTH_PLACEHOLDERS = { "token", "api_key", "credentials" }
+
+--- Define any auth placeholder the generated blocks use but the spec did not
+--- define. An undefined `{{token}}`/`{{api_key}}`/`{{credentials}}` fails
+--- run.lua's unresolved-variable gate, so every imported secured request was
+--- unusable until the user guessed the variable name.
+--- @param file_vars table[]  existing { name, value } definitions
+--- @param content string      generated blocks
+function M.add_auth_placeholders(file_vars, content)
+  local defined = {}
+  for _, v in ipairs(file_vars or {}) do defined[v.name] = true end
+  for _, name in ipairs(AUTH_PLACEHOLDERS) do
+    if not defined[name] and content:find("{{" .. name .. "}}", 1, true) then
+      table.insert(file_vars, { name = name, value = "your-" .. name .. "-here" })
+    end
+  end
 end
 
 --- Write the generated .http (and optional env.json) to out_dir.

@@ -112,11 +112,6 @@ function M.import_spec(spec_path, out_dir)
   local file_vars = {}
   table.insert(file_vars, { name = "base_url", value = server_url })
 
-  local auth = import_parser.extract_auth_header(spec)
-  if auth then
-    table.insert(file_vars, { name = "token", value = "your-token-here" })
-  end
-
   local blocks = {}
   local all_op_vars = {}
   local paths = spec.paths
@@ -165,6 +160,7 @@ function M.import_spec(spec_path, out_dir)
     table.insert(file_vars, { name = name, value = all_op_vars[name] })
   end
 
+  import_parser.add_auth_placeholders(file_vars, table.concat(blocks, "\n"))
   local file_vars_str = import_parser.generate_file_vars(file_vars)
   local http_content = file_vars_str .. table.concat(blocks, "\n")
   local env_vars = {}

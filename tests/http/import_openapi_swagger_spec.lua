@@ -352,6 +352,31 @@ describe("hostile spec shapes (2026-10-28 round)", function()
     assert.equals("Authorization", auth.key)
   end)
 
+  it("defines the auth placeholder an imported secured request uses", function()
+    local spec_path = os.tmpname() .. ".json"
+    local out_dir = os.tmpname() .. "-out"
+    os.remove(out_dir)
+    write_json(spec_path, {
+      swagger = "2.0",
+      info = { title = "Secured" },
+      host = "api.example.com",
+      securityDefinitions = {
+        key = { type = "apiKey", ["in"] = "header", name = "X-Key" },
+      },
+      security = { { key = {} } },
+      paths = {
+        ["/users"] = { get = { responses = { ["200"] = { description = "ok" } } } },
+      },
+    })
+    local result = swagger.import_spec(spec_path, out_dir)
+    assert.is_truthy(result)
+    local content = read_file(out_dir .. "/" .. result.filename)
+    assert.matches("X%-Key: {{api_key}}", content)
+    assert.matches("@api_key = your%-api_key%-here", content)
+    os.remove(spec_path)
+    vim.fn.delete(out_dir, "rf")
+  end)
+
   it("OpenAPI resolves a requestBody $ref instead of dropping the body", function()
     local spec_path = os.tmpname() .. ".json"
     local out_dir = os.tmpname() .. "-out"
