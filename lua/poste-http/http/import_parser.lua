@@ -313,7 +313,11 @@ end
 --- @param title any
 --- @return string
 function M.make_filename(title)
-  return tostring(title or ""):lower():gsub("%s+", "_"):gsub("[^%w_]", "") .. ".http"
+  local stem = tostring(title or ""):lower():gsub("%s+", "_"):gsub("[^%w_]", "")
+  -- A CJK or punctuation-only title sanitizes to ""; every such spec then
+  -- wrote the same ".http" file and silently overwrote the previous one.
+  if stem == "" then stem = "api" end
+  return stem .. ".http"
 end
 
 --- Run the shared finder interaction flow for importing specs.

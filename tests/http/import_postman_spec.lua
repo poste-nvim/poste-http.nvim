@@ -233,7 +233,7 @@ describe("postman import: malformed collections", function()
 
   it("make_filename accepts non-string titles", function()
     assert.equals("123.http", import_parser.make_filename(123))
-    assert.equals(".http", import_parser.make_filename(nil))
+    assert.equals("api.http", import_parser.make_filename(nil))
     assert.equals("t_1.http", import_parser.make_filename("T 1"))
   end)
 end)

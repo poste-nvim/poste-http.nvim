@@ -151,6 +151,30 @@ describe("OpenAPI import ordering", function()
 end)
 
 describe("Swagger import ordering", function()
+  it("does not double the basePath and rewrites {param} placeholders", function()
+    local spec_path = os.tmpname() .. ".json"
+    write_json(spec_path, {
+      swagger = "2.0",
+      info = { title = "Param Test" },
+      host = "api.example.com",
+      basePath = "/api",
+      paths = {
+        ["/users/{id}"] = {
+          get = { summary = "Get user", responses = { ["200"] = { description = "ok" } } },
+        },
+      },
+    })
+    local out_dir = os.tmpname() .. "-out"
+    os.remove(out_dir)
+    local result = swagger.import_spec(spec_path, out_dir)
+    assert.is_truthy(result)
+    local content = read_file(out_dir .. "/" .. result.filename)
+    assert.matches("GET {{base_url}}/users/{{id}}", content)
+    assert.matches("@base_url = https://api%.example%.com/api", content)
+    os.remove(spec_path)
+    vim.fn.delete(out_dir, "rf")
+  end)
+
   it("emits blocks in sorted path order and is deterministic across runs", function()
     local paths = {}
     for i = 1, 30 do
@@ -181,8 +205,9 @@ describe("Swagger import ordering", function()
       if line:match("^GET ") then table.insert(order, line) end
     end
     assert.are_equal(31, #order)
-    assert.matches("^GET {{base_url}}/api/p01$", order[1])
-    assert.matches("^GET {{base_url}}/api/users$", order[31])
+    -- basePath lives in @base_url, so the request path must not repeat it.
+    assert.matches("^GET {{base_url}}/p01$", order[1])
+    assert.matches("^GET {{base_url}}/users$", order[31])
 
     local out_dir2 = os.tmpname() .. "-out2"
     os.remove(out_dir2)

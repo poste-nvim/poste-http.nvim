@@ -1,11 +1,15 @@
 local M = {}
 local import_parser = require("poste-http.http.import_parser")
 
--- spec.schemes/spec.host are read by the exporter but deliberately NOT
--- baked into the generated URL: the host is swapped for {{base_url}}.
+--- spec.schemes/spec.host are read by the exporter but deliberately NOT
+--- baked into the generated URL: the host is swapped for {{base_url}}.
+--- `base_url` already carries spec.basePath, so build_url must not prepend
+--- it again (that exported /api/api/users for basePath=/api).
+--- OpenAPI `{param}` placeholders become poste `{{param}}` prompt references;
+--- a single brace is literal text in .http, not a variable.
 local function build_url(spec, path)
-  local base_path = spec.basePath or ""
-  return "{{base_url}}" .. base_path .. path
+  local resolved_path = path:gsub("{([%w_%-]+)}", "{{%1}}")
+  return "{{base_url}}" .. resolved_path
 end
 
 local function parse_operation(spec, path, method, operation)
