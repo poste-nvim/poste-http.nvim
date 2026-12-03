@@ -40,13 +40,18 @@ end
 --- @return number|nil
 function M.find_var_line(lines, name, start_line, end_line)
   if not lines or not name then return nil end
-  local needle = "{{" .. name .. "}}"
+  local trimmed = vim.trim(name)
   local s = start_line or 1
   local e = end_line or #lines
   for i = s, e do
     local line = lines[i]
-    if line and line:find(needle, 1, true) then
-      return i
+    if line then
+      -- The resolver trims `{{ token }}`, so the error names `token`; a
+      -- literal lookup for `{{token}}` missed the spaced spelling and left
+      -- the error without a jump target.
+      for captured in line:gmatch("{{([^}]+)}}") do
+        if vim.trim(captured) == trimmed then return i end
+      end
     end
   end
   return nil

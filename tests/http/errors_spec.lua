@@ -119,6 +119,14 @@ describe("errors.find_var_line", function()
     assert.equal(2, errors.find_var_line(lines, "token"))
   end)
 
+  it("finds the spaced spelling the resolver also accepts", function()
+    local lines = {
+      "GET /api/users",
+      "X-Id: {{ id }}",
+    }
+    assert.equal(2, errors.find_var_line(lines, "id"))
+  end)
+
   it("returns nil when name is not found", function()
     local lines = { "GET /api/users/42" }
     assert.is_nil(errors.find_var_line(lines, "missing"))
