@@ -324,7 +324,7 @@ env.*                      — Read current env.json config (nearest file upward
 response.status        — HTTP status code
 response.body          — Response body string
 response.headers       — Response headers
-response.latency       — Response time (ms)
+response.latency_ms    — Response time (ms)
 client.test(name, fn)  — Test case
 client.assert(cond, msg)  — Assertion
 client.log(msg)        — Log output

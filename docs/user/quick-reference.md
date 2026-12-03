@@ -101,7 +101,7 @@ env.api_base                               // Read env.json
 response.status                            // HTTP status code
 response.body                              // Response body string
 response.headers                           // Response headers
-response.latency                           // Response time (ms)
+response.latency_ms                        // Response time (ms)
 client.test("name", fn);                   // Test case
 client.assert(condition, "message");       // Assertion
 client.log("message");                     // Log output
