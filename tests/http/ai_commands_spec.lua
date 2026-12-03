@@ -46,3 +46,21 @@ describe("ai.commands.env_names", function()
     assert.truthy(err:match("cannot parse"))
   end)
 end)
+
+describe("ai.commands /env scope", function()
+  it("keeps the chat scope unchanged when set_env rejects the name", function()
+    local env_mod = require("poste-http.http.env")
+    local orig = env_mod.set_env
+    env_mod.set_env = function() return false end
+
+    local scoped
+    local command
+    for _, c in ipairs(commands.list()) do
+      if c.name == "env" then command = c end
+    end
+    command.run({ label = "staging" }, { set_scope = function(_, v) scoped = v end })
+    env_mod.set_env = orig
+
+    assert.is_nil(scoped, "a rejected env must not be bound as the chat scope")
+  end)
+end)

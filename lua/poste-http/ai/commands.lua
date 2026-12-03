@@ -92,7 +92,11 @@ function M.list()
       complete = function(prefix, scope, cb) M.complete_envs(prefix, scope, cb) end,
       run = function(item, api)
         if not (item and item.label) then return end
-        require("poste-http.http.env").set_env(item.label)
+        -- set_env returns false for an unknown name (typo in a hand-edited
+        -- env.json); binding the chat scope anyway claimed an env the
+        -- execution layer had rejected.
+        local ok = require("poste-http.http.env").set_env(item.label)
+        if ok == false then return end
         api.set_scope("env", item.label)
       end,
     },
