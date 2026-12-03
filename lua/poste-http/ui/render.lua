@@ -15,14 +15,18 @@ local M = {}
 --- a scratch pane whose edits the next render then discards).
 --- @param buf number
 --- @param lines string[]
---- @param opts table|nil  { filetype = string } sets the buffer filetype
+--- @param opts table|nil  { filetype = string, modifiable = boolean }
+---   `modifiable = true` leaves the buffer writable for an editable host
+---   (the picker's search line) instead of re-locking it.
 function M.set_lines(buf, lines, opts)
   if not buf or not vim.api.nvim_buf_is_valid(buf) then return end
   opts = opts or {}
   vim.api.nvim_set_option_value("modifiable", true, { buf = buf })
   local ok, err = pcall(vim.api.nvim_buf_set_lines, buf, 0, -1, false, lines)
   -- Restore first: the lock must not depend on the write having succeeded.
-  pcall(vim.api.nvim_set_option_value, "modifiable", false, { buf = buf })
+  if not opts.modifiable then
+    pcall(vim.api.nvim_set_option_value, "modifiable", false, { buf = buf })
+  end
   if not ok then
     error(err, 0)
   end

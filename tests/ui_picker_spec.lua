@@ -140,4 +140,20 @@ describe("poste-http.ui.picker", function()
     assert.equals(1, calls, "on_select must fire exactly once")
     assert.is_nil(choice)
   end)
+
+  it("scrolls the viewport so a long list's selection stays visible", function()
+    local many = {}
+    for i = 1, 40 do
+      many[i] = { key = "k" .. i, name = "item" .. i, description = "" }
+    end
+    picker.open(many, " Pick ", function(key) choice = key end)
+    vim.wait(50)
+    local win = vim.api.nvim_get_current_win()
+    for _ = 1, 35 do feed("j") end
+    local topline = vim.api.nvim_win_call(win, function()
+      return vim.fn.winsaveview().topline
+    end)
+    assert.is_true(topline > 1,
+      "the viewport must follow the highlight past the float height")
+  end)
 end)

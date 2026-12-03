@@ -11,6 +11,7 @@
 
 local M = {}
 local float = require("poste-http.ui.float")
+local ui_render = require("poste-http.ui.render")
 
 --- Open the picker and call on_select once with the chosen key or nil.
 --- @param items table[]  { key, name, description } entries
@@ -59,11 +60,31 @@ function M.open(items, prompt, on_select)
       table.insert(lines, prefix .. label)
     end
     while #lines < height do table.insert(lines, "") end
-    vim.api.nvim_buf_set_lines(list_buf, 0, -1, false, lines)
+    -- The buffer stays editable: the first line is the live search box.
+    ui_render.set_lines(list_buf, lines, { modifiable = true })
     vim.api.nvim_buf_clear_namespace(list_buf, -1, 0, -1)
     if selected_idx > 0 and selected_idx <= #filtered then
       vim.api.nvim_buf_add_highlight(list_buf, -1, "Visual", selected_idx, 0, -1)
     end
+  end
+
+  --- Keep the highlighted item in view. Lists longer than the float used to
+  --- move the highlight onto rows the viewport never showed.
+  local function reveal_selection()
+    if not win or not vim.api.nvim_win_is_valid(win) then return end
+    vim.api.nvim_win_call(win, function()
+      local saved = vim.fn.winsaveview()
+      local height = vim.api.nvim_win_get_height(win)
+      local item_row = selected_idx + 1          -- buffer row (1-indexed)
+      local bottom = saved.topline + height - 1
+      if item_row < saved.topline then
+        saved.topline = item_row
+      elseif item_row > bottom then
+        saved.topline = item_row - height + 1
+      end
+      saved.topline = math.max(1, saved.topline)
+      vim.fn.winrestview(saved)
+    end)
   end
 
   local function filter_items()
@@ -88,6 +109,7 @@ function M.open(items, prompt, on_select)
     if #filtered == 0 then return end
     selected_idx = math.max(1, math.min(selected_idx + delta, #filtered))
     render()
+    reveal_selection()
   end
 
   local function choose()

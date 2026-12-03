@@ -27,6 +27,12 @@ describe("poste-http.ui.render", function()
     assert.is_false(vim.bo[buf].modifiable)
   end)
 
+  it("leaves the buffer writable when editable output is requested", function()
+    render.set_lines(buf, { "search", "item" }, { modifiable = true })
+    assert.is_true(vim.bo[buf].modifiable,
+      "an editable host (picker search line) must keep typing into the buffer")
+  end)
+
   it("replaces prior contents instead of appending", function()
     render.set_lines(buf, { "one", "two" })
     render.set_lines(buf, { "three" })
