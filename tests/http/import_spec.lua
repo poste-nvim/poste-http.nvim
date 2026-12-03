@@ -96,6 +96,60 @@ describe("resolve_path", function()
   end)
 end)
 
+describe("resolve_run_at_cursor honours the cursor line", function()
+  local buf, imported
+
+  before_each(function()
+    imported = os.tmpname() .. ".http"
+    local f = io.open(imported, "w")
+    f:write(table.concat({
+      "### One",
+      "GET /one",
+      "",
+      "### Two",
+      "GET /two",
+    }, "\n"))
+    f:close()
+  end)
+
+  after_each(function()
+    if buf then pcall(vim.api.nvim_buf_delete, buf, { force = true }) end
+    os.remove(imported)
+  end)
+
+  it("executes the directive under the cursor, not the block's first one", function()
+    buf = vim.api.nvim_create_buf(true, true)
+    vim.api.nvim_buf_set_name(buf, os.tmpname() .. ".http")
+    vim.api.nvim_buf_set_lines(buf, 0, -1, false, {
+      "import " .. imported,
+      "",
+      "### Directives",
+      "run #One",
+      "run #Two",
+    })
+
+    local first = import_mod.resolve_run_at_cursor(buf, 4)
+    local second = import_mod.resolve_run_at_cursor(buf, 5)
+    assert.equals("One", first.request_name)
+    assert.equals("Two", second.request_name)
+  end)
+
+  it("does nothing when the cursor is on an ordinary request line", function()
+    buf = vim.api.nvim_create_buf(true, true)
+    vim.api.nvim_buf_set_name(buf, os.tmpname() .. ".http")
+    vim.api.nvim_buf_set_lines(buf, 0, -1, false, {
+      "import " .. imported,
+      "",
+      "### Regular",
+      "GET /plain",
+      "run #One",
+    })
+
+    local resolved = import_mod.resolve_run_at_cursor(buf, 4)
+    assert.equals("none", resolved.action)
+  end)
+end)
+
 describe("extract_request_names", function()
   it("extracts named blocks", function()
     local content = "### Login\nGET /api/login\n\n### Logout\nGET /api/logout\n"

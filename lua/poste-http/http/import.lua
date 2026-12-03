@@ -184,7 +184,11 @@ function M.resolve_run_at_cursor(buf, cursor_line)
   local lines = vim.api.nvim_buf_get_lines(buf, 0, -1, false)
   local total = #lines
 
-  -- Find block start (### marker above cursor), then walk forward to find `run` line
+  -- Find the block start (### marker above cursor), then accept ONLY the
+  -- cursor's own `run` line. Scanning forward from the header used to fire
+  -- the block's first `run` even when the cursor sat on the ordinary
+  -- request (or on a second `run` line), silently executing a request the
+  -- user never pointed at.
   local block_start = 0
   for i = cursor_line, 1, -1 do
     local text = (lines[i] or "")
@@ -194,20 +198,8 @@ function M.resolve_run_at_cursor(buf, cursor_line)
     end
   end
 
-  local run = nil
-  local run_line = nil
-  for i = block_start + 1, total do
-    local text = (lines[i] or "")
-    if text:match("^%s*###") then
-      break
-    end
-    local maybe_run = import_common.parse_run_line(text)
-    if maybe_run then
-      run = maybe_run
-      run_line = i
-      break
-    end
-  end
+  local run = import_common.parse_run_line(lines[cursor_line] or "")
+  local run_line = run and cursor_line or nil
   if not run then
     return { action = "none" }
   end
