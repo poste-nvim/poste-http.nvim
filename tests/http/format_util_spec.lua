@@ -114,6 +114,7 @@ describe("human_size totality", function()
     assert.equals("0 B", fmt_util.human_size(1 / 0))
     assert.equals("0 B", fmt_util.human_size(-1 / 0))
     assert.equals("0 B", fmt_util.human_size(0 / 0))
+    assert.equals("0 B", fmt_util.human_size(-2048))
   end)
 end)
 

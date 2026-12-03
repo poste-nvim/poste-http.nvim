@@ -39,11 +39,11 @@ function M.human_size(bytes)
   -- Non-finite (1e999 decodes to math.huge): log(inf) is inf, so the unit
   -- lookup would miss and `%.1f` would print "inf"/"nan". Clamp to the
   -- largest unit with a sane value instead.
-  if bytes ~= bytes or bytes == math.huge or bytes == -math.huge then
+  if bytes ~= bytes or bytes == math.huge or bytes == -math.huge or bytes < 0 then
     return "0 B"
   end
   local units = { "B", "KB", "MB", "GB", "TB" }
-  local magnitude = math.floor(math.log(math.abs(bytes), 1024))
+  local magnitude = math.floor(math.log(bytes, 1024))
   local unit = units[magnitude + 1] or "TB"
   local value = bytes / (1024 ^ magnitude)
   if magnitude == 0 then
