@@ -559,12 +559,23 @@ describe("curl.parse_curl -I/--head", function()
     assert.equals("POST", curl.parse_curl("curl -X POST -I https://x.dev/a").method)
     assert.equals("POST", curl.parse_curl("curl -XPOST -I https://x.dev/a").method)
     assert.equals("POST", curl.parse_curl("curl --request=POST -I https://x.dev/a").method)
+    -- The blob form used to set HEAD without consulting method_from_x.
+    assert.equals("POST", curl.parse_curl("curl -sXPOST -I https://x.dev/a").method)
     assert.equals("GET", curl.parse_curl("curl -X GET -I https://x.dev/a").method)
   end)
 
   it("data flags do not promote a -I HEAD to POST", function()
     local parsed = curl.parse_curl("curl -I -d a=1 https://x.dev/a")
     assert.equals("HEAD", parsed.method)
+  end)
+end)
+
+describe("curl.parse_curl executable token", function()
+  it("strips curl.exe and an absolute-path executable", function()
+    local win = curl.parse_curl("curl.exe https://x.dev/a")
+    assert.equals("https://x.dev/a", win.url)
+    local abs = curl.parse_curl("/usr/bin/curl -H 'Accept: */*' https://x.dev/a")
+    assert.equals("https://x.dev/a", abs.url)
   end)
 end)
 

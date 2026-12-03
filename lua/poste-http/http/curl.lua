@@ -156,10 +156,14 @@ local function parse_curl(cmd)
   cmd = cmd:gsub("\\\n", " ")  -- Remove backslash-newline continuations
   cmd = cmd:gsub("\\\r\n", " ")
 
-  -- Remove "curl" command itself ("^curl%s+" misses the bare `curl`, which
-  -- then won the "first bare arg is the URL" scan as the target "curl")
-  cmd = cmd:gsub("^curl%s+", "")
-  if cmd == "curl" then cmd = "" end
+  -- Remove the executable token itself. A pasted Windows/absolute-path form
+  -- (`curl.exe …`, `/usr/bin/curl …`) used to keep the executable as the
+  -- first bare argument, so the import produced a request to "curl.exe".
+  -- Match any path ending in curl[.exe] as the first token.
+  cmd = cmd:gsub("^%S*curl%.exe%s+", "", 1)
+  cmd = cmd:gsub("^%S*/curl%s+", "", 1)
+  cmd = cmd:gsub("^curl%s+", "", 1)
+  if cmd == "curl" or cmd == "curl.exe" then cmd = "" end
 
   local method = "GET"
   local url = ""
@@ -532,8 +536,10 @@ local function parse_curl(cmd)
         local letter = letters:sub(pos, pos)
         if letter == "I" then
           -- boolean method token inside the blob (-sI): HEAD, forced
-          method = "HEAD"
-          method_forced = true
+          if not method_from_x then
+            method = "HEAD"
+            method_forced = true
+          end
         elseif value_short[letter] then
           local attached = letters:sub(pos + 1)
           local value
@@ -548,6 +554,7 @@ local function parse_curl(cmd)
           elseif letter == "X" then
             method = (value or "GET"):upper()
             method_forced = true
+            method_from_x = true
           elseif letter == "d" then
             if value ~= nil then
               table.insert(data_parts, maybe_expand_data(value))
