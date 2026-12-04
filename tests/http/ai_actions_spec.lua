@@ -16,6 +16,87 @@ describe("ai.actions.is_readonly", function()
     assert.is_false(actions.is_readonly("SCRIPT\n> {% %}\n"))
     assert.is_false(actions.is_readonly("# nothing"))
   end)
+
+  it("requires confirmation for ambiguous multiple methods", function()
+    assert.is_false(actions.is_readonly("### X\nGET /users\nPOST /users\n"))
+    assert.is_false(actions.is_readonly("### X\nGET /users\n# comment\npost /users\n"))
+  end)
+
+  it("allows repeated occurrences of one read-only method", function()
+    assert.is_true(actions.is_readonly("### X\nGET /users\nGET /health\n"))
+    assert.is_true(actions.is_readonly("### X\nGET /users\n# GET /again\n"))
+  end)
+end)
+
+describe("ai.actions.execute_http completion", function()
+  local state = require("poste-http.state")
+
+  it("rejects a seeded last_response after a no-result run", function()
+    local saved_last_response = state.last_response
+    local uv = vim.uv or vim.loop
+    local original_new_timer = uv.new_timer
+    local original_vsplit = vim.cmd.vsplit
+    local original_run_request = require("poste-http.http.run").run_request
+    local original_clear_request_scoped = state.clear_request_scoped
+    local original_finish_run = state.finish_run
+    local original_window = vim.api.nvim_get_current_win()
+    local poll_callback
+    local schedule_original = vim.schedule_wrap
+    local scratch
+    local result
+
+    vim.cmd.vsplit = function() end
+    vim.schedule_wrap = function(fn) return fn end
+    uv.new_timer = function()
+      return {
+        start = function(_, _, _, callback) poll_callback = callback end,
+        stop = function() end,
+        close = function() end,
+        is_closing = function() return false end,
+      }
+    end
+    require("poste-http.http.run").run_request = function()
+      state.clear_request_scoped()
+      state.finish_run()
+    end
+    state.clear_request_scoped = function()
+      original_clear_request_scoped()
+      scratch = vim.api.nvim_create_buf(false, true)
+      vim.api.nvim_win_set_buf(vim.api.nvim_get_current_win(), scratch)
+    end
+    state.finish_run = function()
+      original_finish_run()
+    end
+    state.last_response = { status = 200, url = "https://stale.invalid" }
+
+    actions.execute_http("GET /x", {}, function(err, note)
+      result = { err = err, note = note }
+    end)
+    assert.is_function(poll_callback)
+    poll_callback()
+    -- Direct writes to legacy state fields do not bump the generation; a
+    -- seeded response from before run start must still be rejected.
+    state.last_response = { status = 200, url = "https://stale.invalid" }
+    vim.wait(100, function() return result ~= nil end)
+
+    assert.truthy(result)
+
+    uv.new_timer = original_new_timer
+    vim.schedule_wrap = schedule_original
+    vim.cmd.vsplit = original_vsplit
+    state.finish_run = original_finish_run
+    state.clear_request_scoped = original_clear_request_scoped
+    require("poste-http.http.run").run_request = original_run_request
+    if vim.api.nvim_win_is_valid(original_window) then
+      pcall(vim.api.nvim_set_current_win, original_window)
+    end
+    if vim.api.nvim_buf_is_valid(scratch) then
+      vim.api.nvim_buf_delete(scratch, { force = true })
+    end
+    state.last_response = saved_last_response
+
+    assert.matches("no fresh result", result.err or "")
+  end)
 end)
 
 describe("ai.actions.append_header", function()

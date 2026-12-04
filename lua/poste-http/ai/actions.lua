@@ -18,7 +18,18 @@ local READONLY_METHODS = {
 --- @return boolean
 function M.is_readonly(text)
   local method = require("poste-http.ai.blocks").method_of_text(text)
-  return method ~= nil and READONLY_METHODS[method] == true
+  if method == nil or READONLY_METHODS[method] ~= true then return false end
+  for line in (text or ""):gmatch("[^\n]+") do
+    local trimmed = vim.trim(line)
+    if not trimmed:match("^[#@<>]") then
+      local candidate = trimmed:match("^(%S+)%s+%S+") or trimmed:match("^(%S+)$")
+      if candidate then
+        candidate = candidate:upper()
+        if candidate ~= method then return false end
+      end
+    end
+  end
+  return true
 end
 
 --- Confirm gate used by poste-ai's codeblock action. GET/HEAD/OPTIONS pass;
@@ -95,27 +106,39 @@ end
 --- event (pre-request errors, silent bail on a missing request line), so poll
 --- state instead — busy flag plus last_response / last_errors. `finish` fires
 --- exactly once.
-local function poll_completion(finish, timeout_ms)
+local function poll_completion(finish, timeout_ms, start_generation)
   local uv = vim.uv or vim.loop
   local timer = uv.new_timer()
   local started = uv.now()
-  timer:start(250, 250, vim.schedule_wrap(function()
+  local check = function()
     local state = require("poste-http.state")
     if state._busy then return end
-    if state.last_response then
-      finish(nil, state.last_response)
-    elseif state.last_errors and #state.last_errors > 0 then
-      finish("pre-request error — see the response panel's Error tab", nil)
-    elseif uv.now() - started < (timeout_ms or 40000) then
-      return
+    local run_started = state.run_start_generation > (start_generation or 0)
+    -- clear_request_scoped records the run start; only a LATER response
+    -- write counts. A stale last_response never advances the generation.
+    local fresh_result = run_started
+      and state.state_generation > state.run_start_generation
+    if fresh_result then
+      if state.last_response then
+        finish(nil, state.last_response)
+      elseif state.last_errors and #state.last_errors > 0 then
+        finish("pre-request error — see the response panel's Error tab", nil)
+      else
+        finish("request did not run — no fresh result from this run", nil)
+      end
+    elseif run_started or uv.now() - started >= (timeout_ms or 40000) then
+      finish(run_started
+        and "request did not run — no fresh result from this run"
+        or "request did not run — the block did not parse as a request", nil)
     else
-      finish("request did not run — the block did not parse as a request", nil)
+      return
     end
     if timer and not timer:is_closing() then
       timer:stop()
       timer:close()
     end
-  end))
+  end
+  timer:start(250, 250, vim.schedule_wrap(check))
   return timer
 end
 
@@ -135,6 +158,15 @@ function M.execute_http(text, refs, cb)
   if not method then
     cb("block does not look like an HTTP request — expected a request line like `GET https://…`", nil)
     return
+  end
+  if not M.is_readonly(text) then
+    local choice = vim.fn.confirm(
+      ("AI wants to execute a %s request — run it?"):format(method),
+      "&Yes\n&No", 2, "Warning")
+    if choice ~= 1 then
+      cb(nil, "execution cancelled")
+      return
+    end
   end
 
   local ok_ai, poste_ai = pcall(require, "poste-ai")
@@ -184,7 +216,8 @@ function M.execute_http(text, refs, cb)
         :format(label, url, vim.trim(status)))
     end
   end
-  poll_completion(finish, (state.config.timeout or 30000) + 10000)
+  local start_generation = state.state_generation
+  poll_completion(finish, (state.config.timeout or 30000) + 10000, start_generation)
 
   require("poste-http.http.run").run_request()
 end

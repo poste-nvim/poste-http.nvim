@@ -255,16 +255,44 @@ describe("ai.blocks.focus", function()
     local path = vim.fn.tempname() .. ".http"
     vim.fn.writefile({ "### Disk", "GET /disk" }, path)
 
+    local original_window = vim.api.nvim_get_current_win()
     local buf = vim.api.nvim_create_buf(true, true)
     vim.api.nvim_buf_set_name(buf, path)
     vim.api.nvim_buf_set_lines(buf, 0, -1, false, { "### Edited", "GET /edited" })
     vim.bo[buf].filetype = "poste_http"
+    vim.api.nvim_set_current_buf(buf)
 
     local focus = blocks.focus({ file = path })
     assert.truthy(focus)
     assert.matches("### Edited", focus.content)
     assert.is_nil(focus.content:find("### Disk", 1, true))
 
+    if vim.api.nvim_win_is_valid(original_window) then
+      pcall(vim.api.nvim_set_current_win, original_window)
+    end
+    vim.api.nvim_buf_delete(buf, { force = true })
+    vim.fn.delete(path)
+  end)
+
+  it("prefers a current scratch buffer over stale scope.file content", function()
+    local path = vim.fn.tempname() .. ".http"
+    vim.fn.writefile({ "### Scope", "GET /scope" }, path)
+
+    local original_window = vim.api.nvim_get_current_win()
+    local buf = vim.api.nvim_create_buf(false, true)
+    vim.api.nvim_buf_set_lines(buf, 0, -1, false, { "### Scratch", "POST /scratch" })
+    vim.bo[buf].filetype = "poste_http"
+    vim.api.nvim_set_current_buf(buf)
+
+    local focus = blocks.focus({ file = path })
+    assert.truthy(focus)
+    assert.equals(buf, focus.buf)
+    assert.matches("### Scratch", focus.content)
+    assert.is_nil(focus.content:find("### Scope", 1, true))
+
+    if vim.api.nvim_win_is_valid(original_window) then
+      pcall(vim.api.nvim_set_current_win, original_window)
+    end
     vim.api.nvim_buf_delete(buf, { force = true })
     vim.fn.delete(path)
   end)

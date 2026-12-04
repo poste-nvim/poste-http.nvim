@@ -84,6 +84,8 @@ M.config = {
 }
 
 M.current_env = M.config.default_env
+M.state_generation = 0
+M.run_start_generation = 0
 M.last_response = nil
 M.last_responses = nil
 M.response_index = nil
@@ -234,12 +236,14 @@ end
 ---------------------------------------------------------------------------
 
 function M.set_response(resp)
+  M.state_generation = M.state_generation + 1
   M.last_response = resp
   M.last_responses = nil
   M.response_index = nil
 end
 
 function M.set_responses(chain, idx)
+  M.state_generation = M.state_generation + 1
   M.last_responses = chain
   -- `#chain` errors on a nil chain rather than yielding nil, so the old
   -- `idx or (#chain or 1)` crashed instead of falling back; make the
@@ -337,6 +341,8 @@ function M.clear_json_state()
 end
 
 function M.clear_request_scoped()
+  M.state_generation = M.state_generation + 1
+  M.run_start_generation = M.state_generation
   M.last_response = nil
   M.last_responses = nil
   M.response_index = nil

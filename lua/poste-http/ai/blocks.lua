@@ -220,24 +220,56 @@ function M.focus(scope)
   local state = require("poste-http.state")
   local file = scope and scope.file or nil
   local buf, line
+  local cur = vim.api.nvim_get_current_buf()
+  local lr = state.last_request
+  local cur_name = vim.api.nvim_buf_is_valid(cur) and vim.api.nvim_buf_get_name(cur) or nil
 
-  if not file then
-    local lr = state.last_request
-    if lr and lr.buf and vim.api.nvim_buf_is_valid(lr.buf) then
-      buf = lr.buf
-      line = lr.line
-      file = vim.api.nvim_buf_get_name(lr.buf)
+  -- An unnamed current poste_http buffer is usually the AI scratch draft.
+  -- When its content differs from the named scope/last_request target, it
+  -- is the live intent and must not be shadowed by stale scope.file text.
+  local prefer_current = false
+  if vim.api.nvim_buf_is_valid(cur) and vim.bo[cur].filetype == "poste_http"
+    and (cur_name == nil or cur_name == "") then
+    local cur_content = table.concat(vim.api.nvim_buf_get_lines(cur, 0, -1, false), "\n")
+    local scope_content
+    if file and type(file) == "string" and file ~= "" then
+      local existing = vim.fn.bufnr(file)
+      if existing ~= -1 and vim.api.nvim_buf_is_valid(existing)
+        and vim.api.nvim_buf_is_loaded(existing) then
+        scope_content = table.concat(vim.api.nvim_buf_get_lines(existing, 0, -1, false), "\n")
+      else
+        local ok, read = pcall(vim.fn.readfile, file)
+        if ok and type(read) == "table" then
+          scope_content = table.concat(read, "\n")
+        end
+      end
     end
+    local is_unnamed_scope = file == nil or file == ""
+    prefer_current = is_unnamed_scope and cur_content ~= ""
+      or not is_unnamed_scope and not (scope and scope.request) and not lr
+        and cur_content ~= scope_content
+      or not is_unnamed_scope and lr and lr.buf and vim.api.nvim_buf_is_valid(lr.buf)
+        and file ~= vim.api.nvim_buf_get_name(lr.buf) and cur_content ~= scope_content
   end
-  if not file then
-    local cur = vim.api.nvim_get_current_buf()
+
+  if lr and lr.buf and vim.api.nvim_buf_is_valid(lr.buf) then
+    buf = lr.buf
+    line = lr.line
+    file = vim.api.nvim_buf_get_name(lr.buf)
+  end
+
+  if prefer_current then
+    buf = cur
+    line = vim.fn.line(".")
+    file = "(scratch)"
+  elseif not buf and not file then
     if vim.bo[cur].filetype == "poste_http" then
       buf = cur
       line = vim.fn.line(".")
       file = vim.api.nvim_buf_get_name(cur)
     end
   end
-  if not file then return nil end
+  if not buf and not file then return nil end
   if file == "" then
     -- unnamed buffer (e.g. a scratch); content still comes from the buffer
     if not buf or not vim.api.nvim_buf_is_valid(buf) then return nil end
