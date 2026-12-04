@@ -142,6 +142,22 @@ describe("verbose transcript credential redaction", function()
     assert.is_nil(r.metadata.verbose:find("LEAK", 1, true))
     assert.is_nil(r.metadata.error:find("LEAK", 1, true))
   end)
+
+  it("redacts response and API-key headers using the shared sensitive list", function()
+    local r = parser.parse_response(nil, {}, {
+      "< Set-Cookie: sid=COOKIESECRET",
+      "> X-Api-Key: KEYSECRET",
+      "> Api-Key: OTHERSECRET",
+      "> Accept: application/json",
+    }, nil, "GET", "https://x")
+    local v = r.metadata.verbose
+    assert.is_nil(v:find("COOKIESECRET", 1, true))
+    assert.is_nil(v:find("KEYSECRET", 1, true))
+    assert.is_nil(v:find("OTHERSECRET", 1, true))
+    assert.truthy(v:find("< Set-Cookie: [REDACTED]", 1, true))
+    assert.truthy(v:find("> X-Api-Key: [REDACTED]", 1, true))
+    assert.truthy(v:find("> Accept: application/json", 1, true))
+  end)
 end)
 
 describe("parse_response redirect_count", function()

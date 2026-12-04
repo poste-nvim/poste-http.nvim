@@ -1,10 +1,6 @@
 local M = {}
 
-local SENSITIVE_HEADERS = {
-  ["authorization"] = true,
-  ["proxy-authorization"] = true,
-  ["cookie"] = true,
-}
+local SENSITIVE_HEADERS = require("poste-http.util").SENSITIVE_HEADERS
 
 --- Redact credential-bearing request headers from a curl `-v` transcript.
 --- The transcript is persisted with history (`metadata.verbose`) and rendered
