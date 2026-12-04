@@ -177,6 +177,26 @@ local function sanitize_metadata(m)
   if m.file_size ~= nil then m.file_size = as_number(m.file_size) end
   -- `frames` is the WebSocket transcript: the Messages view iterates it.
   if m.frames ~= nil and type(m.frames) ~= "table" then m.frames = nil end
+  if type(m.frames) == "table" then
+    for _, key in ipairs({ "sent", "received" }) do
+      local entries = m.frames[key]
+      if type(entries) ~= "table" then
+        m.frames[key] = {}
+      else
+        local kept = {}
+        for _, f in ipairs(entries) do
+          if type(f) == "table" then
+            if f.data == nil or type(f.data) == "string" then
+              kept[#kept + 1] = f
+            end
+          elseif type(f) == "string" then
+            kept[#kept + 1] = f
+          end
+        end
+        m.frames[key] = kept
+      end
+    end
+  end
   return m
 end
 
@@ -267,8 +287,16 @@ function M.load()
       if e.time_usec ~= nil then e.time_usec = as_number(e.time_usec) end
       e.response = sanitize_response(e.response)
       e.assertion_results = sanitize_assertion_results(e.assertion_results)
-      if e.script_logs ~= nil and type(e.script_logs) ~= "table" then
-        e.script_logs = nil
+      if e.script_logs ~= nil then
+        if type(e.script_logs) ~= "table" then
+          e.script_logs = nil
+        else
+          local logs = {}
+          for _, msg in ipairs(e.script_logs) do
+            if type(msg) == "string" then logs[#logs + 1] = msg end
+          end
+          e.script_logs = logs
+        end
       end
       table.insert(loaded, e)
       if e.id > max_id then max_id = e.id end
@@ -620,9 +648,9 @@ local function render_list()
   end
 end
 
--- Double-press guard for the destructive clear-all (mq DELETE-confirm
--- pattern): the first D arms and announces the count, a second D within
--- 3s executes. Stale arming never outlives the browser window.
+-- Double-press guard for the destructive clear-all: the first D arms and
+-- announces the count, a second D within 3s executes. Stale arming never
+-- outlives the browser window.
 local clear_armed_since = nil
 
 local function hide()

@@ -1,6 +1,6 @@
 --- Image preview for response buffers.
 ---
---- Supports image.nvim, snacks.image, Kitty protocol, and external viewer fallback.
+--- Supports image.nvim, snacks.image, float previews, and external viewer fallback.
 --- Extracted from the former format.lua god module.
 ---
 --- URL download/caching and content-type tables live in http/image_cache.lua
@@ -24,14 +24,6 @@ M.cache_path_for_url = image_cache.cache_path_for_url
 M.download_image_url = image_cache.download_image_url
 M.cached_image_path = image_cache.cached_image_path
 M.download_image_url_async = image_cache.download_image_url_async
-
---- Detect terminal support for Kitty graphics protocol.
-function M.supports_kitty_protocol()
-  if vim.env.KITTY_WINDOW_ID then return true end
-  if (vim.env.TERM or ""):match("kitty") then return true end
-  if vim.env.TERM_PROGRAM == "WezTerm" then return true end
-  return false
-end
 
 --- Open an image file in the system viewer (macOS `open` / Linux `xdg-open`).
 function M.open_image_external(file_path)

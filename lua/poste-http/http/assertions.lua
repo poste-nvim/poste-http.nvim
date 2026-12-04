@@ -29,7 +29,7 @@ end
 --- @param response_data table  Parsed response data
 --- @param code string  Assertion code to execute
 --- @param script_vars table|nil  { variables = { name = value }, env = { key = value } }
---- Returns: { tests = [...], logs = [...], total = N, passed = N, failed = N }
+--- Returns: { tests = [...], logs = [...], total = N, passed = N, failed = N, error = string|nil }
 function M.run_assertions(response_data, code, script_vars)
   -- Every current caller guards `if assertion_code`, but `load(nil, ...)`
   -- raises "bad argument #1 to 'load' (function expected, got nil)" — a

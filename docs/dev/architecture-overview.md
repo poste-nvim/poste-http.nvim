@@ -39,7 +39,7 @@
 │  └──────────────────────────────────────────┘                 │
 │                          │                                  │
 │              init.lua: filetype dispatch                    │
-│              poste_http → http.init.run_request()           │
+│              poste_http → poste-http.init.run_request()     │
 │                              │                              │
 │                              ↓                              │
 │              protocol executor (by request line)            │
@@ -61,11 +61,12 @@ canonical response shape (with the protocol-aware `ok` flag).
 
 ### Lua-side dispatch
 
-`lua/poste-http/init.lua`'s `run_request()`:
+`lua/poste-http/init.lua` re-exports `run.run_request()` from
+`lua/poste-http/http/run.lua`:
 
 ```lua
 function M.run_request()
-  -- HTTP-only: parse .http file, resolve vars, execute curl
+  -- Run the request at the cursor through the protocol executor
 end
 ```
 
@@ -84,7 +85,8 @@ end
     → describe.lua: tree-sitter parse (method/url/headers/body)
     → curl_exec.lua: curl subprocess
     → response_parser.lua: parse -D headers + stdout + stderr
-    → buffer.lua render → right vertical split
+    → buffer.lua render → result split (vertical by default,
+                          horizontal via <M-CR>)
 ```
 
 ---
@@ -119,7 +121,7 @@ run_request()
   │   │   ├─ file_include.expand()  ← < path
   │   │   ├─ vim.fn.jobstart(curl)
   │   │   └─ response_parser.parse()
-  │   └─ build_pending_request()  ← verbose tab
+  │   └─ state.set_pending_request()  ← verbose tab
   │
   └─ handle_curl_response()
       ├─ run_and_store_assertions()

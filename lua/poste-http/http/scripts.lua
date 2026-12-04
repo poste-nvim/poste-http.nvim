@@ -255,13 +255,6 @@ local function physical_lines(s)
   return select(2, s:gsub("\n", "")) + 1
 end
 
---- Inject pre-script variables as @var = value lines after the ### header.
---- This ensures the tree-sitter parser picks them up as request-scoped variables
---- with highest substitution priority.
---- Returns modified content and the number of lines actually inserted —
---- multi-line values occupy three lines (>>>/value/<<<), so callers must use
---- the returned count for block_end/line bookkeeping, never pairs(variables).
---- @return string, number
 --- Serialize { name = value } pairs as @var lines and splice them into the
 --- content right after `block_start` (the ### header line, 1-indexed).
 --- Returns PHYSICAL lines inserted — a multi-line value serializes as the

@@ -42,7 +42,7 @@ describe("errors.find_unresolved_vars", function()
     assert.same({}, errors.find_unresolved_vars(""))
   end)
 
-  it("scans header values not names", function()
+  it("scans header names and values", function()
     local r = errors.find_unresolved_vars({ "Authorization: Bearer {{token}}" })
     assert.same({ "token" }, r)
   end)

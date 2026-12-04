@@ -3,7 +3,7 @@
 --- This module is now a thin facade that dispatches to sub-modules:
 ---   - format/body.lua       — HTTP response body formatting, JSON pretty-print
 ---   - format/verbose.lua    — Verbose response rendering + highlights
----   - format/image.lua      — Image preview (image.nvim, snacks, Kitty, external)
+---   - format/image.lua      — Image preview (image.nvim, snacks, external)
 ---   - format/multipart.lua  — Multipart body parsing & display
 ---
 --- NOTE: New code should require the sub-modules directly. The re-exports
@@ -48,9 +48,6 @@ end
 ---------------------------------------------------------------------------
 function M.is_image_content_type(content_type)
   return image_mod.is_image_content_type(content_type)
-end
-function M.supports_kitty_protocol()
-  return image_mod.supports_kitty_protocol()
 end
 function M.open_image_external(file_path)
   return image_mod.open_image_external(file_path)

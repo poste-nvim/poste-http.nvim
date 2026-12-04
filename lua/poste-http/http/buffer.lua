@@ -524,10 +524,8 @@ local function available_rows()
   return math.max(1, rows)
 end
 
---- Rebalance the response split after the whole window was resized (terminal
---- maximize/restore). Neovim's default layout can squeeze one side down to a
---- sliver so it is effectively invisible; here we only step in when a side is
---- below the usable minimum, restoring the configured proportion.
+--- Rebalance the response split only when a resize has squeezed either side
+--- below the usable minimum; otherwise leave the user's layout untouched.
 function M.rebalance_on_resize()
   if not response_window or not vim.api.nvim_win_is_valid(response_window) then
     return
