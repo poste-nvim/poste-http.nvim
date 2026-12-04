@@ -134,7 +134,10 @@ local function assertion_error_line(assertion_line, err_msg)
   if not assertion_line or not err_msg then return nil end
   local lua_line = tostring(err_msg):match('%[string "assertions"%]:%s*(%d+)')
   if not lua_line then return assertion_line end
-  return assertion_line + tonumber(lua_line)
+  local line = tonumber(lua_line) or 1
+  -- Chunk line 1 is the first line after the `> {%` marker, so the marker
+  -- itself is the source line for a first-line assertion error.
+  return line <= 1 and assertion_line or (assertion_line + line - 1)
 end
 
 --- Run assertions and update state.
@@ -192,11 +195,6 @@ local function set_result_indicator(src_buf, line_0, parsed, assertion_results)
   end
 end
 
---- Add entry to history.
-local function add_to_history(name, response_data, file_path)
-  history.add_entry(name, response_data, state.last_assertion_results, state.last_script_logs, file_path)
-end
-
 --- Render a multi-response chain into the response buffer. A render failure
 --- must not take the whole response callback down: the data is already in
 --- state.last_response(s), so log it and let the views show what they can.
@@ -205,6 +203,110 @@ local function prepare_multi_responses_safely(chain)
   if not ok then
     state.log("ERROR", "multi-response render failed: " .. tostring(render_err))
   end
+end
+
+--- Add entry to history.
+local function add_to_history(name, response_data, file_path)
+  history.add_entry(name, response_data, state.last_assertion_results, state.last_script_logs, file_path)
+end
+
+--- Complete one response: enrich canonical metadata, run attached assertions,
+--- publish a single up-to-date event, and choose the view/indicator/history
+--- entry. All response paths share this order so consumers never see the
+--- previous request's assertion results.
+--- @param response table|nil
+--- @param ctx table  Pipeline context
+--- @param request_name string|nil  History/event name for the request
+--- @param assertion_code string|nil
+--- @param script_vars table|nil
+--- @param exec_line number|nil  Buffer line of the assertion marker
+--- @param history_name string
+local function finalize_response(response, ctx, request_name, assertion_code, script_vars, exec_line, hist_name)
+  local src_buf = ctx.src_buf
+  local req_line = ctx.req_line
+  local file = ctx.file
+  if type(response) ~= "table" then
+    response = make_error_response(ctx.req_text, ctx.req_block, "request did not return a response",
+      "request did not return a response", 1)
+  end
+  response = vim.deepcopy(response)
+
+  if state.pending_request then
+    response.metadata = response.metadata or {}
+    if not response.metadata.request_headers then
+      response.metadata.request_headers = state.pending_request.headers_str or ""
+    end
+    if not response.metadata.request_body then
+      response.metadata.request_body = state.pending_request.body or ""
+    end
+    if not response.metadata.timestamp then
+      response.metadata.timestamp = state.pending_request.timestamp or ""
+    end
+    if not response.metadata.env then
+      response.metadata.env = state.pending_request.env or ""
+    end
+    if not response.metadata.method or response.metadata.method == "" then
+      response.metadata.method = state.pending_request.method or ""
+    end
+  end
+  if response.error then
+    response.metadata = response.metadata or {}
+    response.metadata.error = response.metadata.error or response.error
+  end
+  if response.url == "" and state.pending_request then
+    response.url = state.pending_request.url or ""
+  end
+  response.request_name = request_name
+
+  local is_error = response.error ~= nil or response_mod.is_error(response)
+  state.set_response(response)
+  if not is_error then
+    request_vars.cache_response(request_name, response)
+  end
+
+  local dep_chain = request_vars.get_dep_chain()
+  if dep_chain and #dep_chain > 0 then
+    local chain = {}
+    for _, item in ipairs(dep_chain) do
+      table.insert(chain, { name = item.name, response = item.response })
+      history.add_entry(item.name, item.response, nil, nil, file)
+    end
+    table.insert(chain, { name = request_name or "Request", response = response })
+    response_buf.reset_multi_response()
+    state.set_responses(chain, #chain)
+    request_vars.clear_dep_chain()
+    prepare_multi_responses_safely(chain)
+  else
+    response_buf.reset_multi_response()
+  end
+
+  local assertion_results
+  if assertion_code and vim.api.nvim_buf_is_valid(src_buf) then
+    local buf_lines = vim.api.nvim_buf_get_lines(src_buf, 0, -1, false)
+    assertion_results = state.with_exec_context({
+      file = file,
+      line = req_line,
+      set_lines = scripts.scan_script_set_calls(buf_lines, ctx.block_start, ctx.buf_block_end),
+    }, function()
+      return run_and_store_assertions(response, assertion_code, script_vars, file, exec_line)
+    end)
+  end
+
+  emit_response(response, request_name, file, assertion_results, state.last_script_logs)
+
+  local transport_error = response.error ~= nil or response.protocol == "error"
+    or tonumber(response.status) == 0
+  if transport_error then
+    local reason = response.metadata and (response.metadata.error or response.status_text)
+      or response.status_text or response.error or "request failed"
+    notify("request failed: " .. tostring(reason), vim.log.levels.ERROR)
+  end
+
+  if vim.api.nvim_buf_is_valid(src_buf) then
+    view.show_view(choose_view_tab(response, assertion_results))
+    set_result_indicator(src_buf, req_line - 1, response, assertion_results)
+  end
+  add_to_history(hist_name, state.last_response, file)
 end
 
 --- Handle the parsed response from curl_exec.
@@ -218,7 +320,6 @@ local function handle_curl_response(response, ctx)
       local src_buf = ctx.src_buf
       local req_line = ctx.req_line
       local current_req_name = ctx.current_req_name
-      local file = ctx.file
       local assertion_code = ctx.assertion_code
       local script_vars = ctx.script_vars
 
@@ -231,86 +332,10 @@ local function handle_curl_response(response, ctx)
       -- ever fed the error-path fallback in format_verbose, where the
       -- original request values are the more honest display anyway.
 
-      if response.error then
-        response = {
-          protocol = "error", status = 0, status_text = response.error,
-          latency_ms = 0, url = "", content_type = "text/plain",
-          headers = {}, body = response.error, cookies = {},
-          ok = false,
-          metadata = { method = "", error = response.error, exit_code = "1" },
-        }
-      end
-
-      if response.error or (response.status == 0 and response.protocol == "error") then
-        indicators.set_indicator(src_buf, req_line - 1, "error")
-        state.set_response(response)
-        response_buf.reset_multi_response()
-        emit_response(response, current_req_name, file, nil, nil)
-        view.show_view("verbose")
-        local err_name = history_name(current_req_name, "Request #" .. req_line)
-        add_to_history(err_name, state.last_response, file)
-        return
-      end
-
-      state.set_response(response)
-      if state.pending_request then
-        response.metadata = response.metadata or {}
-        if not response.metadata.request_headers then
-          response.metadata.request_headers = state.pending_request.headers_str or ""
-        end
-        if not response.metadata.request_body then
-          response.metadata.request_body = state.pending_request.body or ""
-        end
-        if not response.metadata.timestamp then
-          response.metadata.timestamp = state.pending_request.timestamp or ""
-        end
-        if not response.metadata.env then
-          response.metadata.env = state.pending_request.env or ""
-        end
-      end
-      response.request_name = current_req_name
-      request_vars.cache_response(current_req_name, response)
-
-      local dep_chain = request_vars.get_dep_chain()
-      if dep_chain and #dep_chain > 0 then
-        local chain = {}
-        for _, item in ipairs(dep_chain) do
-          table.insert(chain, {name = item.name, response = item.response})
-          history.add_entry(item.name, item.response, nil, nil, file)
-        end
-        table.insert(chain, {name = current_req_name or "Request", response = response})
-        response_buf.reset_multi_response()
-        state.set_responses(chain, #chain)
-        request_vars.clear_dep_chain()
-        prepare_multi_responses_safely(chain)
-      else
-        response_buf.reset_multi_response()
-      end
-
-      emit_response(response, current_req_name, file, nil, nil)
-
-      if vim.api.nvim_buf_is_valid(src_buf) then
-        local buf_lines = vim.api.nvim_buf_get_lines(src_buf, 0, -1, false)
-        -- Both consumers index BUFFER lines, so they take the buffer-
-        -- coordinate block end (ctx.block_end is content coordinates).
-        local assertion_results = state.with_exec_context({
-          file = file,
-          line = req_line,
-          set_lines = scripts.scan_script_set_calls(buf_lines, ctx.block_start, ctx.buf_block_end),
-        }, function()
-          local assertion_line = find_assertion_line(src_buf, ctx.block_start, ctx.buf_block_end)
-          return run_and_store_assertions(response, assertion_code, script_vars, file, assertion_line)
-        end)
-        local view_name = choose_view_tab(response, assertion_results)
-        view.show_view(view_name)
-        set_result_indicator(src_buf, req_line - 1, response, assertion_results)
-      end
-      -- History records the success even when the source buffer was wiped
-      -- while the request was in flight: the error path above logs history
-      -- unconditionally, and history is the user's only durable trace of a
-      -- completed request.
+      local assertion_line = find_assertion_line(src_buf, ctx.block_start, ctx.buf_block_end)
       local hist_name = history_name(current_req_name, "Request #" .. req_line)
-      add_to_history(hist_name, state.last_response, file)
+      finalize_response(response, ctx, current_req_name, assertion_code, script_vars,
+        assertion_line, hist_name)
     end)
     if not ok then
       notify("internal error: " .. tostring(err), vim.log.levels.ERROR)
