@@ -149,16 +149,13 @@ end
 
 local function example_to_string(value)
   if type(value) == "table" then
-    local parts = {}
-    for _, v in ipairs(value) do
-      table.insert(parts, example_to_string(v))
-    end
-    if #parts > 0 then
-      return '["' .. table.concat(parts, '","') .. '"]'
-    end
-    return "[]"
+    return vim.json.encode(value)
   end
-  return tostring(value)
+  if type(value) == "string" then return value end
+  if type(value) == "number" or type(value) == "boolean" then
+    return vim.json.encode(value)
+  end
+  return "null"
 end
 
 function M.collect_parameters(openapi_params, path_params, spec)

@@ -146,13 +146,20 @@ end
 --- @param line_before_cursor string
 --- @return string|nil, string|nil  "variable" context or nil
 local function unclosed_variable_context(line_before_cursor)
-  local rev = line_before_cursor:reverse()
-  local last_open = rev:find("{{", 1, true)
-  local last_close = rev:find("}}", 1, true)
-  if last_open and (not last_close or last_close > last_open) then
-    local after_open = line_before_cursor:sub(#line_before_cursor - last_open + 2)
-    return "variable", after_open
+  local pos = 1
+  local open_at, after_open
+  while pos <= #line_before_cursor do
+    local next_open, next_open_end = line_before_cursor:find("{{", pos, true)
+    if not next_open then break end
+    local next_close = line_before_cursor:find("}}", next_open_end + 1, true)
+    if not next_close then
+      open_at = next_open
+      after_open = line_before_cursor:sub(next_open_end + 1)
+      break
+    end
+    pos = next_close + 2
   end
+  if open_at then return "variable", after_open end
   return nil
 end
 
@@ -528,12 +535,9 @@ local function detect_context(line_before_cursor, buf, cursor_line, cursor_col)
   -- Variable reference: check for unclosed {{ before cursor
   -- Must be before @var check so @base_url = {{ works (after other early-returns
   -- like #, -- which don't need {{ support).
-  local rev = line_before_cursor:reverse()
-  local last_open = rev:find("{{", 1, true)   -- plain string find
-  local last_close = rev:find("}}", 1, true)  -- plain string find
-  if last_open and (not last_close or last_close > last_open) then
-    -- Cursor is inside an unclosed {{...}}
-    local after_open = line_before_cursor:sub(#line_before_cursor - last_open + 2)
+  local var_ctx, var_extra = unclosed_variable_context(line_before_cursor)
+  if var_ctx then
+    local after_open = var_extra
     -- Check if this is a prompt mapping context (contains | {)
     if after_open:match("|%s*{%s*$") or after_open:match("|%s*{%s*%w*$") then
       return "prompt_mapping", after_open

@@ -86,6 +86,12 @@ describe("completion context", function()
       assert.equals("base_", extra)
     end)
 
+    it("returns 'variable' for the unclosed {{ before a completed placeholder", function()
+      local ctx, extra = context_detector.detect_context("{{a}} then {{b", nil, nil, nil)
+      assert.equals("variable", ctx)
+      assert.equals("b", extra)
+    end)
+
     it("returns 'file_directive' for single word at file level", function()
       local ctx, extra = context_detector.detect_context("GET", nil, nil, nil)
       assert.equals("file_directive", ctx)

@@ -361,7 +361,7 @@ GET https://prod.example.com/api
 - Prompt variables are resolved as `@varname = value` injected into the request block
 - Prefix with `# <<varname` to comment out the prompt line
 
-**Implementation status**: Execution ✅ (interactive prompt with option lists), Highlight ✅ (`PostePromptVar`), Completion ❌
+**Implementation status**: Execution ✅ (interactive prompt with option lists), Highlight ✅ (`PostePromptVar`), Completion ✅
 
 ### 2.13 File References (import / run)
 
@@ -713,8 +713,8 @@ themed in `http/highlights.lua`). Last verified against the code: 2026-09-05.
 | `< ./path.lua` external script | ✅ | ❌ | ✅ |
 | `> {% %}` assertion | ✅ | ✅ | ✅ |
 | `> ./path.lua` external assertion | ❌ | ❌ | ✅ |
-| `<<name` variable prompt | ✅ | ❌ | ✅ |
-| `import` / `run` file refs | ✅ | ❌ | ✅ |
+| `<<name` variable prompt | ✅ | ✅ | ✅ |
+| `import` / `run` file refs | ✅ | ✅ | ✅ |
 | `SCRIPT` orchestration | ✅ | ✅ | ✅ |
 | `GRAPHQL` requests | ✅ | ✅ | ✅ |
 | `GRPC` requests (grpcurl) | ✅ | ✅ | ✅ |

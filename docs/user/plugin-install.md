@@ -2,7 +2,7 @@
 
 A Neovim plugin for executing HTTP requests from `.http` files.
 
-**Standalone** — no external dependencies. Requires `curl` and a C compiler (`cc`/`gcc`) on your system.
+**Standalone** — Requires `curl`, [snacks.nvim](https://github.com/folke/snacks.nvim), and a C compiler (`cc`/`gcc`) on your system.
 
 Parsers are compiled automatically on first `setup()` call. No build hooks needed.
 

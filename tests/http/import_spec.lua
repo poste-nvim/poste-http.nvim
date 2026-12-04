@@ -77,6 +77,12 @@ describe("parse_run_line", function()
     assert.are_equal("staging", r.vars.env)
   end)
 
+  it("trims trailing spaces from inline variable values", function()
+    local r = imp.parse_run_line("run #Login (@token=xyz, @env=staging   )")
+    assert.are_equal("xyz", r.vars.token)
+    assert.are_equal("staging", r.vars.env)
+  end)
+
   it("rejects non-run lines", function()
     assert.is_nil(imp.parse_run_line("### Request"))
     assert.is_nil(imp.parse_run_line(""))
@@ -1307,6 +1313,29 @@ describe("import_parser hostile spec shapes (2026-11-03 round)", function()
     assert.equals(0, #prompts)
     assert.equals(1, #query_parts)
     assert.equals("opt=good", query_parts[1])
+  end)
+
+  it("collect_parameters emits JSON literals and nested objects as literal examples", function()
+    local _, query_parts, url_vars = parser.collect_parameters({
+      { name = "enabled", ["in"] = "query", schema = { type = "boolean", example = true } },
+      { name = "disabled", ["in"] = "query", schema = { type = "boolean", example = false } },
+      { name = "count", ["in"] = "query", schema = { type = "integer", example = 3 } },
+      { name = "label", ["in"] = "query", schema = { type = "string", example = "hello" } },
+      { name = "flags", ["in"] = "query", schema = { type = "array", example = { true, false } } },
+      { name = "payload", ["in"] = "query", schema = { type = "object", example = { ok = true, nested = { count = 2 } } } },
+    }, {}, spec)
+    assert.are_same({
+      "enabled=true",
+      "disabled=false",
+      "count=3",
+      "label=hello",
+      "flags=[true,false]",
+    }, { unpack(query_parts, 1, 5) })
+    local payload_prefix, payload_json = query_parts[6]:match("^(payload=)(.*)$")
+    assert.are_equal("payload=", payload_prefix)
+    assert.are_same({ ok = true, nested = { count = 2 } }, vim.json.decode(payload_json))
+    assert.are_equal("[true,false]", url_vars[5].value)
+    assert.are_same({ ok = true, nested = { count = 2 } }, vim.json.decode(url_vars[6].value))
   end)
 end)
 

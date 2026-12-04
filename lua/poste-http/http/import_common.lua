@@ -58,7 +58,7 @@ function M.parse_run_line(line)
       pair = vim.trim(pair)
       local key, value = pair:match("^@?(%w[%w_]*)%s*=%s*(.+)%s*$")
       if key then
-        var_map[key] = value
+        var_map[key] = vim.trim(value)
       end
     end
   end
