@@ -44,6 +44,7 @@ end
 function M.status_hl(status)
   local sc = tonumber(status) or 0
   if sc <= 0 then return "Comment" end
+  if sc < 200 then return "Comment" end
   if sc < 300 then return "PosteStatus2xx" end
   if sc < 400 then return "PosteStatus3xx" end
   if sc < 500 then return "PosteStatus4xx" end

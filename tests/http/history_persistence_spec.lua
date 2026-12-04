@@ -380,6 +380,46 @@ describe("history persistence", function()
     local joined = table.concat(lines, "\n")
     assert.is_truthy(joined:find("2.0 KB", 1, true), "the size renders as a human size")
   end)
+
+  it("load sanitizes nested frame arrays and script log entries", function()
+    -- Both fields cross the persistence boundary as JSON: a scalar where
+    -- an array was expected, or a number/table in a log array, used to
+    -- reach #/ipairs/:gmatch in the Messages and Script views.
+    local file = tmp_dir .. "/history.json"
+    os.execute("mkdir -p " .. tmp_dir)
+    local fd = io.open(file, "w")
+    fd:write(vim.json.encode({
+      { id = 14, name = "nested", time = os.time(),
+        response = {
+          status = 200, headers = {}, body = "x",
+          metadata = {
+            frames = {
+              sent = { "ok", 42, { data = "frame" }, { data = 7 } },
+              received = "not-an-array",
+            },
+          },
+        },
+        script_logs = { "ok", 42, { nested = true } } },
+    }))
+    fd:close()
+
+    state.http_history = {}
+    state.http_history_id_counter = 0
+    history.load()
+
+    local entry = state.http_history[1]
+    local frames = entry.response.metadata.frames
+    assert.are_same({ "ok", { data = "frame" } }, frames.sent)
+    assert.are_same({}, frames.received)
+    assert.are_same({ "ok" }, entry.script_logs)
+
+    assert.has_no_errors(function()
+      format.format_view("messages", entry.response, {})
+    end)
+    assert.has_no_errors(function()
+      format.format_view("script_logs", entry.response, { script_logs = entry.script_logs })
+    end)
+  end)
 end)
 
 describe("history non-finite numbers (2026-10-28 round)", function()

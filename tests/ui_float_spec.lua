@@ -87,6 +87,14 @@ describe("poste-http.ui.float", function()
       vim.api.nvim_win_close(win, true)
     end)
 
+    it("clamps tiny width/height to positive geometry", function()
+      local _, win = float.open({ width = -20, height = -5, close_keys = {} })
+      local cfg = vim.api.nvim_win_get_config(win)
+      assert.equals(1, cfg.width)
+      assert.equals(1, cfg.height)
+      vim.api.nvim_win_close(win, true)
+    end)
+
     it("maps default close keys (q, <Esc>) to closing the window", function()
       local buf, win = float.open({ width = 20, height = 3 })
       -- keymaps exist on the buffer; get_keymap reports lhs as "<Esc>"

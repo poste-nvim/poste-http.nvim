@@ -48,6 +48,8 @@ end
 --- @return number|nil win
 function M.open(opts)
   opts = opts or {}
+  local width = math.max(1, opts.width or 1)
+  local height = math.max(1, opts.height or 1)
   local buf = opts.buf
   local created = false
   if not buf then
@@ -67,14 +69,14 @@ function M.open(opts)
     end
   end
 
-  local row, col = M.center(opts.width, opts.height)
+  local row, col = M.center(width, height)
   if opts.row ~= nil then row = opts.row end
   if opts.col ~= nil then col = opts.col end
 
   local win_opts = {
     relative = "editor",
-    width = opts.width,
-    height = opts.height,
+    width = width,
+    height = height,
     row = row,
     col = col,
     style = "minimal",

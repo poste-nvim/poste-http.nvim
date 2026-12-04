@@ -5,6 +5,7 @@
 --- %#highlight#/%= winbar strings (docs/dev/agent-guardrails.md §1).
 
 local state = require("poste-http.state") -- keymap display names for the env bar
+local text = require("poste-http.ui.text")
 
 local M = {}
 
@@ -12,7 +13,7 @@ local M = {}
 --- env names): a literal "%" would otherwise be read as a statusline flag
 --- ("50%" mangles the rest of the bar, "%*" ends highlight runs early).
 function M.escape(s)
-  return (tostring(s or ""):gsub("%%", "%%%%"))
+  return (text.strip_nul(tostring(s or "")):gsub("%%", "%%%%"))
 end
 
 --- Render the request-buffer env bar: env name on the left, help hint on

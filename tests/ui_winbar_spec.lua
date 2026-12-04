@@ -45,6 +45,13 @@ describe("poste-http.ui.winbar", function()
       assert.equals("plain", winbar.escape("plain"))
       assert.equals("", winbar.escape(nil))
     end)
+
+    it("strips NUL bytes before the string reaches vim.fn", function()
+      -- A NUL becomes a Vim Blob in string functions (E976); winbar text
+      -- comes from user data (request names, jq queries, env names).
+      assert.equals("ab", winbar.escape("a\0b"))
+      assert.equals("ab", winbar.escape("a\0\0b"))
+    end)
   end)
 
   describe("cycle", function()

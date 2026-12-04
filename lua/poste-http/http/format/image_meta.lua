@@ -14,7 +14,8 @@ local M = {}
 ---@param bytes number|nil
 ---@return string
 function M.human_size(bytes)
-  if type(bytes) ~= "number" or bytes < 0 then return "?" end
+  if type(bytes) ~= "number" or bytes ~= bytes or bytes == math.huge
+    or bytes == -math.huge or bytes < 0 then return "?" end
   if bytes < 1024 then return string.format("%d B", bytes) end
   local v = bytes
   local unit = "B"

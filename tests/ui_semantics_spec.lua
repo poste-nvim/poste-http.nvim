@@ -36,6 +36,12 @@ describe("poste-http.ui.semantics", function()
   end)
 
   describe("status_hl", function()
+    it("renders 1xx statuses as comments instead of successes", function()
+      assert.equals("Comment", semantics.status_hl(100))
+      assert.equals("Comment", semantics.status_hl(199))
+      assert.equals("Comment", semantics.status_hl("101"))
+    end)
+
     it("maps status classes to their dedicated groups", function()
       assert.equals("PosteStatus2xx", semantics.status_hl(200))
       assert.equals("PosteStatus2xx", semantics.status_hl(299))

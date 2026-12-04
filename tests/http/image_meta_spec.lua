@@ -45,6 +45,13 @@ describe("image_meta", function()
     it("handles nil", function()
       assert.equals("?", image_meta.human_size(nil))
     end)
+
+    it("rejects negative and non-finite sizes", function()
+      assert.equals("?", image_meta.human_size(-1))
+      assert.equals("?", image_meta.human_size(math.huge))
+      assert.equals("?", image_meta.human_size(-math.huge))
+      assert.equals("?", image_meta.human_size(0 / 0))
+    end)
   end)
 
   describe("format_label", function()

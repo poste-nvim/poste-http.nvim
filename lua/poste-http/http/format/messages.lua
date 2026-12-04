@@ -23,9 +23,10 @@ end
 --- @param r table|nil  canonical response
 --- @return table lines, string filetype
 function M.format_messages(r)
-  local frames = (r and r.metadata and r.metadata.frames) or {}
-  local sent = frames.sent or {}
-  local received = frames.received or {}
+  local metadata = type(r) == "table" and type(r.metadata) == "table" and r.metadata or {}
+  local frames = type(metadata.frames) == "table" and metadata.frames or {}
+  local sent = type(frames.sent) == "table" and frames.sent or {}
+  local received = type(frames.received) == "table" and frames.received or {}
 
   local lines = {}
   if #sent == 0 and #received == 0 then

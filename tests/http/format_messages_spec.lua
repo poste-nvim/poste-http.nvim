@@ -46,6 +46,15 @@ describe("format.messages.format_messages", function()
     })
     assert.matches("→ hello", table.concat(lines, "\n"))
   end)
+
+  it("tolerates non-array frames containers", function()
+    -- Persisted frames.sent/received may be scalars; ipairs over one used
+    -- to raise mid-render in the Messages view.
+    local lines = messages.format_messages({
+      metadata = { frames = { sent = "not-an-array", received = 42 } },
+    })
+    assert.matches("no messages received", table.concat(lines, "\n"))
+  end)
 end)
 
 describe("format.format_view messages dispatch", function()
