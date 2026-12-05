@@ -1,32 +1,10 @@
 --- Pure helpers over `.http` block text for the AI integration — list, slice
 --- and describe request blocks from content strings, plus the one stateful
 --- seam `focus()` every consumer (mentions, auto_context, ask prefill) funnels
---- through. Block parsing mirrors request_deps.collect_requests_from_content;
---- keep the two in sync.
+--- through. Block bounds come from block_boundary, the shared grammar.
 
 local M = {}
-
---- `### name` header lines → { name, start_line, end_line } (1-indexed,
---- inclusive; start_line is the header line itself).
-local function list_block_bounds(lines)
-  local blocks = {}
-  local i = 1
-  while i <= #lines do
-    local name = lines[i]:match("^%s*###%s+(%S.*)$")
-    if name then
-      local end_line = #lines
-      for j = i + 1, #lines do
-        if lines[j]:match("^%s*###") then
-          end_line = j - 1
-          break
-        end
-      end
-      blocks[#blocks + 1] = { name = vim.trim(name), start_line = i, end_line = end_line }
-    end
-    i = i + 1
-  end
-  return blocks
-end
+local block_boundary = require("poste-http.http.block_boundary")
 
 --- First line of a block that looks like a request line (skips the `###`
 --- header, comments, script markers and blank lines).
@@ -90,7 +68,7 @@ end
 function M.list_requests(content)
   local lines = vim.split(content or "", "\n", { plain = true })
   local out = {}
-  for _, b in ipairs(list_block_bounds(lines)) do
+  for _, b in ipairs(block_boundary.collect_named_blocks(content)) do
     local method, path = M.method_path(lines, b.start_line, b.end_line)
     out[#out + 1] = {
       name = b.name,

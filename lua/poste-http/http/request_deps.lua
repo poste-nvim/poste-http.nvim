@@ -310,26 +310,7 @@ function M.resolve_single_ref(pattern)
 end
 
 function M.collect_requests_from_content(content)
-  local requests = {}
-  local lines = vim.split(content, "\n", { plain = true })
-  local i = 1
-  while i <= #lines do
-    local name = lines[i]:match("^%s*###%s+(%S.*)$")
-    if name then
-      name = vim.trim(name)
-      local start_line = i
-      local end_line = #lines
-      for j = i + 1, #lines do
-        if lines[j]:match("^%s*###") then
-          end_line = j - 1
-          break
-        end
-      end
-      table.insert(requests, { name = name, start_line = start_line, end_line = end_line })
-    end
-    i = i + 1
-  end
-  return requests
+  return require("poste-http.http.block_boundary").collect_named_blocks(content)
 end
 
 local resolve_content_dependencies_impl

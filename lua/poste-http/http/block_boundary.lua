@@ -54,4 +54,27 @@ function M.compute_block_range(lines, start)
   return end_line, last_content
 end
 
+--- Named request blocks in content: `### name` headers only, each range
+--- ending before the next `###` line (named or bare).
+--- @param content string|nil
+--- @return table[]  { { name, start_line, end_line }, ... } (1-indexed, inclusive)
+function M.collect_named_blocks(content)
+  local lines = vim.split(content or "", "\n", { plain = true })
+  local blocks = {}
+  for i, line in ipairs(lines) do
+    local name = line:match("^%s*###%s+(%S.*)$")
+    if name then
+      local end_line = #lines
+      for j = i + 1, #lines do
+        if M.is_separator(lines[j]) then
+          end_line = j - 1
+          break
+        end
+      end
+      blocks[#blocks + 1] = { name = vim.trim(name), start_line = i, end_line = end_line }
+    end
+  end
+  return blocks
+end
+
 return M
