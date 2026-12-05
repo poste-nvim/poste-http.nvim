@@ -223,17 +223,7 @@ end
 --- @return string|nil  absolute path, or nil when none exists
 local function find_env_json(file_path)
   if not file_path or file_path == "" then return nil end
-  local dir = vim.fn.fnamemodify(file_path, ":h")
-  while true do
-    local candidate = vim.fs.joinpath(dir, "env.json")
-    if vim.fn.filereadable(candidate) == 1 then
-      return candidate
-    end
-    local parent = vim.fn.fnamemodify(dir, ":h")
-    if parent == dir then break end
-    dir = parent
-  end
-  return nil
+  return util.find_file_upwards("env.json", util.buf_dir(file_path))
 end
 
 function M.load_env_vars(file_path, env_name)

@@ -12,11 +12,6 @@ local M = {}
 -- drifted (util quoted more inputs); every caller below produces non-empty
 -- strings, so util's `''`-for-empty contract never fires here.
 
---- Walk up from directory looking for env.json and return current env's variables.
--- Delegates to vars.load_env_vars: this module used to keep a private copy
--- whose `data[env_name] or {}` handed a NON-TABLE env section (`"dev": 42`
--- typo) straight back, and the multipart path's `pairs()` over it crashed.
-
 --- Simple {{var}} substitution with iterative resolution (handles nested refs).
 --- `var_map` avoids shadowing the poste-http.http.vars module upvalue.
 local function substitute_vars(text, var_map)

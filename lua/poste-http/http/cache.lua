@@ -382,23 +382,7 @@ function M.collect_env_vars(buf)
   local bufname = vim.api.nvim_buf_get_name(buf or 0)
   if bufname == "" then return {} end
 
-  local dir = vim.fn.fnamemodify(bufname, ":h")
-  local env_file
-
-  -- Same `parent == dir` fixed-point guard as the sibling upward walks
-  -- (util.lua, vars.lua): fnamemodify(".", ":h") returns ".", so a relative
-  -- buffer name would otherwise spin here forever.
-  while dir and dir ~= "" and dir ~= "/" do
-    local parent = vim.fn.fnamemodify(dir, ":h")
-    local candidate = vim.fs.joinpath(dir, "env.json")
-    if vim.fn.filereadable(candidate) == 1 then
-      env_file = candidate
-      break
-    end
-    if parent == dir then break end
-    dir = parent
-  end
-
+  local env_file = util.find_file_upwards("env.json", util.buf_dir(bufname))
   if not env_file then return {} end
 
   -- Check cache: skip re-read if mtime and env name unchanged.

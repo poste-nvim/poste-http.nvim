@@ -31,18 +31,7 @@ local PRIORITY_LABELS = {
 
 local function find_env_json_path(file_path)
   if not file_path or file_path == "" then return nil end
-  local dir = vim.fn.fnamemodify(file_path, ":h")
-  local seen = {}
-  while true do
-    local candidate = vim.fs.joinpath(dir, "env.json")
-    if not seen[dir] and vim.fn.filereadable(candidate) == 1 then
-      return candidate
-    end
-    local parent = vim.fn.fnamemodify(dir, ":h")
-    if parent == dir then break end
-    dir = parent
-  end
-  return nil
+  return util.find_file_upwards("env.json", util.buf_dir(file_path))
 end
 
 local function find_first_block_line(lines)
