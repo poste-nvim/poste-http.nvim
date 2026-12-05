@@ -40,13 +40,15 @@ tests/run.sh
 
 ### Testing Lua parsing
 
-Feed content to `parse_at_line` or `parse_block` and assert on request fields:
+Request blocks are parsed by tree-sitter through `describe_content`; assert
+on the block fields it returns:
 
 ```lua
-local parser = require("poste-http.http.parser")
-local request = parser.parse_at_line(content, line_num)
-assert.is.truthy(request.body:match("expected"))
-assert.is.falsy(request.body:match("should be stripped"))
+local describe = require("poste-http.http.describe")
+local blocks = describe.describe_content(content, "t.http")
+local block = describe.block_at_line(blocks, line_num)
+assert.is.truthy(block.body:match("expected"))
+assert.is.falsy(block.body:match("should be stripped"))
 ```
 
 ### Testing Lua script execution
@@ -67,14 +69,15 @@ Set `state.last_response` with a known shape, call format function, check output
 ```lua
 it("shows request body in Body tab", function()
   state.last_response = { metadata = { request_body = "hello" } }
-  local lines = M.format_response(state.last_response, "body")
+  local lines = format.format_view("request", state.last_response) -- returns lines, filetype
   assert.is.truthy(vim.tbl_contains(lines, "hello"))
 end)
 ```
 
 ## Common Rules
 
-- **Lua tests** go in `tests/` directory, named `http_<feature>_spec.lua`
+- **Lua tests** go under `tests/http/`, named `<module>_spec.lua` (UI
+  primitives stay at `tests/ui_<primitive>_spec.lua`)
 - **Do not add SQL tests** when changing HTTP code — CI separates the two
 - **Test both success and error paths** — parse errors, curl failures, JSON decode failures
 - **New `state` fields** need tests that verify they're set/cleared at the right time
