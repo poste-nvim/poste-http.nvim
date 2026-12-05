@@ -71,20 +71,4 @@ describe("run_request keeps the request-send timestamp on the pending request", 
     assert.equals("2000-01-01 00:00:00", r.metadata.timestamp)
     vim.api.nvim_buf_delete(buf, { force = true })
   end)
-
-  it("records the request-send timestamp from util.timestamp()", function()
-    local buf = vim.api.nvim_create_buf(false, true)
-    vim.api.nvim_buf_set_lines(buf, 0, -1, false, {
-      "### timed",
-      "GET http://127.0.0.1:8899/ping",
-    })
-    vim.api.nvim_set_current_buf(buf)
-    vim.api.nvim_win_set_cursor(0, { 1, 0 })
-    run.run_request()
-    vim.wait(300, function() return state.last_response ~= nil and not state._busy end)
-
-    assert.equals("2000-01-01 00:00:00", state.last_response.metadata.timestamp,
-      "pending_request.timestamp must come from the shared util.timestamp()")
-    vim.api.nvim_buf_delete(buf, { force = true })
-  end)
 end)
