@@ -41,6 +41,15 @@ describe("orchestration.build_response", function()
     assert.are_equal("abc", resp.headers["x-token"])
   end)
 
+  it("returns nil (not an error) for nil and non-string header keys", function()
+    local resp = orchestration.build_response({
+      headers = { { "Content-Type", "application/json" } },
+    })
+    assert.is_nil(resp.headers[nil])
+    assert.is_nil(resp.headers[42])
+    assert.are_equal("application/json", resp.headers["CONTENT-TYPE"])
+  end)
+
   it("lazily decodes a JSON body into a table", function()
     local resp = orchestration.build_response({
       status = 200,

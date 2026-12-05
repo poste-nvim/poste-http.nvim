@@ -54,7 +54,7 @@ function M.run_assertions(response_data, code, script_vars)
   local headers = {}
   if response_data.headers then
     for _, pair in ipairs(response_data.headers) do
-      if pair[1] then
+      if type(pair[1]) == "string" then
         headers[pair[1]:lower()] = pair[2]
       end
     end

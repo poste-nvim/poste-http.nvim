@@ -20,7 +20,7 @@ function M.build_response(raw)
   local headers = {}
   if raw.headers then
     for _, pair in ipairs(raw.headers) do
-      if pair[1] then
+      if type(pair[1]) == "string" then
         headers[pair[1]:lower()] = pair[2]
       end
     end
@@ -34,7 +34,8 @@ function M.build_response(raw)
     status_text = raw.status_text,
     headers = setmetatable(headers, {
       __index = function(t, k)
-        return rawget(t, tostring(k):lower())
+        if type(k) ~= "string" then return nil end
+        return rawget(t, k:lower())
       end,
     }),
     latency_ms = raw.latency_ms,
