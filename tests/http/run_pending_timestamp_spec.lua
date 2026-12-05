@@ -1,9 +1,7 @@
---- Regression: `handle_curl_response` re-stamped `state.pending_request` with
---- `vim.tbl_extend("keep", { timestamp = util.timestamp() }, pending)`. "keep"
---- prefers the FIRST table, so the fresh (response-arrival) timestamp always
---- overwrote the request-send timestamp — a 30s request showed a Request Time
---- 30s late. The pending request is the request-time snapshot written by
---- `start_curl_exec`; it must not be re-stamped when the response arrives.
+--- Regression: the response handler must copy the request-time snapshot's
+--- timestamp, not stamp a fresh one when the response arrives — a 30s request
+--- showed a Request Time 30s late. The snapshot itself is built through the
+--- shared `util.timestamp()` helper.
 local state = require("poste-http.state")
 
 describe("run_request keeps the request-send timestamp on the pending request", function()
@@ -69,6 +67,23 @@ describe("run_request keeps the request-send timestamp on the pending request", 
     assert.equals(state.pending_request.timestamp, r.metadata.timestamp,
       "response.metadata.timestamp must copy the request-send snapshot")
     assert.equals("2000-01-01 00:00:00", r.metadata.timestamp)
+    vim.api.nvim_buf_delete(buf, { force = true })
+  end)
+
+  it("records the request-send timestamp from util.timestamp()", function()
+    -- The marker only reaches the response through the shared clock helper;
+    -- a direct os.date call would bypass this stubbed seam.
+    local buf = vim.api.nvim_create_buf(false, true)
+    vim.api.nvim_buf_set_lines(buf, 0, -1, false, {
+      "### timed",
+      "GET http://127.0.0.1:8899/ping",
+    })
+    vim.api.nvim_set_current_buf(buf)
+    vim.api.nvim_win_set_cursor(0, { 1, 0 })
+    run.run_request()
+    vim.wait(300, function() return state.last_response ~= nil and not state._busy end)
+
+    assert.equals("2000-01-01 00:00:00", state.last_response.metadata.timestamp)
     vim.api.nvim_buf_delete(buf, { force = true })
   end)
 end)
