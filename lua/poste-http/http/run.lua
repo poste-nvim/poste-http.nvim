@@ -233,17 +233,19 @@ local function finalize_response(response, ctx, request_name, assertion_code, sc
 
   if state.pending_request then
     response.metadata = response.metadata or {}
-    if not response.metadata.request_headers then
-      response.metadata.request_headers = state.pending_request.headers_str or ""
-    end
-    if not response.metadata.request_body then
-      response.metadata.request_body = state.pending_request.body or ""
-    end
-    if not response.metadata.timestamp then
-      response.metadata.timestamp = state.pending_request.timestamp or ""
-    end
-    if not response.metadata.env then
-      response.metadata.env = state.pending_request.env or ""
+    -- Response metadata wins; the request snapshot only fills what the
+    -- executor left blank. Request headers/body keep their request-time
+    -- names because the snapshot calls them headers_str/body.
+    local inherited = {
+      { target = "request_headers", source = "headers_str" },
+      { target = "request_body", source = "body" },
+      { target = "timestamp", source = "timestamp" },
+      { target = "env", source = "env" },
+    }
+    for _, field in ipairs(inherited) do
+      if not response.metadata[field.target] then
+        response.metadata[field.target] = state.pending_request[field.source] or ""
+      end
     end
     if not response.metadata.method or response.metadata.method == "" then
       response.metadata.method = state.pending_request.method or ""
