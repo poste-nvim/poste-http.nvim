@@ -355,10 +355,14 @@ describe("history.add_entry body capping", function()
       status = 200,
       body = "first",
       _cached_body = { "first" },
+      _cached_verbose = { "verbose" },
+      _sep_lines = { [1] = true },
       metadata = { method = "GET" },
     }
     history.add_entry("cached", resp)
     assert.is_nil(state.http_history[1].response._cached_body,
       "the Body-view cache must not be copied into history")
+    assert.is_nil(state.http_history[1].response._cached_verbose)
+    assert.is_nil(state.http_history[1].response._sep_lines)
   end)
 end)

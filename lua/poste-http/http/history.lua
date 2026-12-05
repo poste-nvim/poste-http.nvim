@@ -51,6 +51,21 @@ local function cap_field(tbl, key)
 end
 
 --- History-safe copy of one response.
+--
+-- Render caches are derived views of the body and metadata. They can be as
+-- large as the response itself, so they are dropped at this boundary.
+local RESPONSE_RENDER_CACHE_FIELDS = {
+  "_cached_body", "_cached_verbose", "_sep_lines", "_section_lines",
+  "_fmt_width", "_fmt_method", "_fmt_method_line",
+}
+
+local function clear_render_caches(resp)
+  if type(resp) ~= "table" then return end
+  for _, key in ipairs(RESPONSE_RENDER_CACHE_FIELDS) do
+    resp[key] = nil
+  end
+end
+
 ---
 --- Trims the three fields that can carry a whole body BEFORE the copy, so a
 --- large response is copied once at its final size instead of being
@@ -65,10 +80,7 @@ local function truncate_response(response)
   local r = {}
   for k, v in pairs(response) do r[k] = v end
   cap_field(r, "body")
-  -- Rendering the Body tab memoizes the formatted lines on the live response.
-  -- They are derived from body and can be as large as it, so they must not be
-  -- copied into every history entry or encoded into history.json.
-  r._cached_body = nil
+  clear_render_caches(r)
 
   if type(response.metadata) == "table" then
     local m = {}
@@ -111,20 +123,26 @@ local function persist()
   -- the body size); it must not reach disk. Nil it out around the encode —
   -- persist runs synchronously on the main loop, so nothing re-enters.
   local saved_jq = {}
-  local saved_cached = {}
+  local saved_caches = {}
   for i, entry in ipairs(state.http_history) do
     saved_jq[i] = entry._jq
     entry._jq = nil
     if entry.response then
-      saved_cached[i] = entry.response._cached_body
-      entry.response._cached_body = nil
+      local saved = {}
+      for _, key in ipairs(RESPONSE_RENDER_CACHE_FIELDS) do
+        saved[key] = entry.response[key]
+        entry.response[key] = nil
+      end
+      saved_caches[i] = saved
     end
   end
   local ok, payload = pcall(vim.json.encode, state.http_history)
   for i, entry in ipairs(state.http_history) do
     entry._jq = saved_jq[i]
     if entry.response then
-      entry.response._cached_body = saved_cached[i]
+      for key, value in pairs(saved_caches[i] or {}) do
+        entry.response[key] = value
+      end
     end
   end
   if not ok or not payload then
