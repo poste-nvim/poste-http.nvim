@@ -16,6 +16,7 @@ local curl_exec = require("poste-http.http.curl_exec")
 local describe = require("poste-http.http.describe")
 local vars = require("poste-http.http.vars")
 local global_headers = require("poste-http.http.global_headers")
+local request_meta = require("poste-http.http.request_meta")
 local block_boundary = require("poste-http.http.block_boundary")
 
 local M = {}
@@ -102,23 +103,17 @@ function M.execute_import_via_curl(resolved_content, file_path, block_line, env_
   local buf_dir = util.buf_dir(file_path)
 
   local merged_headers = global_headers.merge(resolved_headers, resolver)
-  local h_parts = {}
-  for _, h in ipairs(merged_headers) do
-    table.insert(h_parts, h[1] .. ": " .. h[2])
-  end
-  local headers_str = #h_parts > 0 and table.concat(h_parts, "\n") or ""
-  local timestamp = util.timestamp()
   local req_env = env_name or state.current_env
-  state.set_pending_request({
+  local pending = request_meta.pending({
     method = method,
     url = url,
-    headers_str = headers_str,
+    headers = merged_headers,
     body = body,
     name = meta.name or "",
     env = req_env,
-    timestamp = timestamp,
     start_hires = uv.hrtime(),
   })
+  state.set_pending_request(pending)
 
   curl_exec.execute({
     method = method,
@@ -142,9 +137,9 @@ function M.execute_import_via_curl(resolved_content, file_path, block_line, env_
       response.metadata = response.metadata or {}
       local md = response.metadata
       if not md.method or md.method == "" then md.method = method end
-      if not md.request_headers then md.request_headers = headers_str end
+      if not md.request_headers then md.request_headers = pending.headers_str end
       if not md.request_body then md.request_body = body end
-      if not md.timestamp then md.timestamp = timestamp end
+      if not md.timestamp then md.timestamp = pending.timestamp end
       if not md.env then md.env = req_env end
       if not response.request_name or response.request_name == "" then
         response.request_name = meta.name or ""

@@ -27,6 +27,7 @@ local md5 = require("poste-http.http.md5")
 local file_include = require("poste-http.http.file_include")
 local prompt_vars = require("poste-http.http.prompt_vars")
 local var_collector = require("poste-http.http.var_collector")
+local request_meta = require("poste-http.http.request_meta")
 local format_file = require("poste-http.http.format_file")
 local constants = require("poste-http.constants")
 
@@ -45,6 +46,21 @@ local function write_tmp_file(path, content)
 end
 
 describe("zero-coverage smoke specs", function()
+  describe("request_meta", function()
+    it("serializes headers and snapshots a pending request", function()
+      assert.equals("A: 1\nB: 2",
+        request_meta.headers_str({ { "A", "1" }, { "B", "2" } }))
+      local pending = request_meta.pending({
+        method = "GET", url = "https://x", headers = { { "A", "1" } }, body = "b",
+      })
+      assert.equals("GET", pending.method)
+      assert.equals("https://x", pending.url)
+      assert.equals("A: 1", pending.headers_str)
+      assert.equals("b", pending.body)
+      assert.is_truthy(pending.timestamp)
+    end)
+  end)
+
   ---------------------------------------------------------------------------
   -- nested_access
   ---------------------------------------------------------------------------

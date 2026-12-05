@@ -18,6 +18,7 @@ local vars = require("poste-http.http.vars")
 local orchestration = require("poste-http.http.orchestration")
 local errors = require("poste-http.http.errors")
 local global_headers = require("poste-http.http.global_headers")
+local request_meta = require("poste-http.http.request_meta")
 local block_operators = require("poste-http.http.block_operators")
 local response_mod = require("poste-http.http.response")
 local notify = require("poste-http.ui.notify").notify
@@ -772,20 +773,15 @@ local function start_curl_exec(ctx)
     handle_curl_response(response, ctx)
   end)
 
-  local h_parts = {}
-  for _, h in ipairs(merged_headers) do
-    table.insert(h_parts, h[1] .. ": " .. h[2])
-  end
-  state.set_pending_request({
+  state.set_pending_request(request_meta.pending({
     method = method,
     url = url,
-    headers_str = #h_parts > 0 and table.concat(h_parts, "\n") or "",
+    headers = merged_headers,
     body = body,
     name = (meta and meta.name) or (req_block and req_block.name) or "",
     env = state.current_env,
-    timestamp = util.timestamp(),
     start_hires = start_hires,
-  })
+  }))
   view.show_view("verbose")
 end
 
