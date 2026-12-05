@@ -31,9 +31,8 @@ describe("run_request keeps the request-send timestamp on the pending request", 
       end)
     end
 
-    -- A marker value the request-send path (os.date) can never produce: if
-    -- the response handler re-stamps pending_request, the marker leaks into
-    -- response.metadata.timestamp.
+    -- Marker for the request-send path. The response handler must copy this
+    -- snapshot value, not produce a fresh one of its own.
     local util = require("poste-http.util")
     orig_timestamp = util.timestamp
     util.timestamp = function() return "2000-01-01 00:00:00" end
@@ -67,9 +66,25 @@ describe("run_request keeps the request-send timestamp on the pending request", 
 
     local r = state.last_response
     assert.truthy(r, "request should have completed")
-    assert.not_equal("2000-01-01 00:00:00", r.metadata.timestamp,
-      "response.metadata.timestamp must come from the request-send time, "
-      .. "not a re-stamp at response-arrival time")
+    assert.equals(state.pending_request.timestamp, r.metadata.timestamp,
+      "response.metadata.timestamp must copy the request-send snapshot")
+    assert.equals("2000-01-01 00:00:00", r.metadata.timestamp)
+    vim.api.nvim_buf_delete(buf, { force = true })
+  end)
+
+  it("records the request-send timestamp from util.timestamp()", function()
+    local buf = vim.api.nvim_create_buf(false, true)
+    vim.api.nvim_buf_set_lines(buf, 0, -1, false, {
+      "### timed",
+      "GET http://127.0.0.1:8899/ping",
+    })
+    vim.api.nvim_set_current_buf(buf)
+    vim.api.nvim_win_set_cursor(0, { 1, 0 })
+    run.run_request()
+    vim.wait(300, function() return state.last_response ~= nil and not state._busy end)
+
+    assert.equals("2000-01-01 00:00:00", state.last_response.metadata.timestamp,
+      "pending_request.timestamp must come from the shared util.timestamp()")
     vim.api.nvim_buf_delete(buf, { force = true })
   end)
 end)

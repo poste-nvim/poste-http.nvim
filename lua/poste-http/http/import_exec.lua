@@ -23,8 +23,10 @@ local M = {}
 --- @param content string  Full file content
 --- @param block_start number  ### marker line (1-indexed)
 --- @return number  End line of the block
-local function find_block_end(content, block_start)
-  local lines = vim.split(content, "\n", { plain = true })
+--- End line of a request block: the line before the next `###` separator, or
+--- the last line. Callers that already hold the lines array pass it; the
+--- content variant splits once.
+local function find_block_end_in_lines(lines, block_start)
   for i = block_start + 1, #lines do
     if lines[i]:match("^%s*###") then
       return i - 1
@@ -33,16 +35,8 @@ local function find_block_end(content, block_start)
   return #lines
 end
 
---- Lines-array variant of find_block_end: a caller that already holds the
---- file split into lines re-uses one split instead of re-splitting the whole
---- file per request (execute_all_requests paid O(requests × lines) that way).
-local function find_block_end_in_lines(lines, block_start)
-  for i = block_start + 1, #lines do
-    if lines[i]:match("^%s*###") then
-      return i - 1
-    end
-  end
-  return #lines
+local function find_block_end(content, block_start)
+  return find_block_end_in_lines(vim.split(content, "\n", { plain = true }), block_start)
 end
 
 --- Resolve imported content through the shared async pipeline.

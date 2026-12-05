@@ -779,7 +779,7 @@ local function start_curl_exec(ctx)
     body = body,
     name = (meta and meta.name) or (req_block and req_block.name) or "",
     env = state.current_env,
-    timestamp = os.date("%Y-%m-%d %H:%M:%S"),
+    timestamp = util.timestamp(),
     start_hires = start_hires,
   })
   view.show_view("verbose")
