@@ -79,6 +79,7 @@ that hand-rolled floats used to apply unevenly).
 | `response_parser.lua` | Parse curl `-D` headers, status, cookies, stderr verbose |
 | `file_include.lua` | Expand `< path` directives in body |
 | `request_deps.lua` | Cross-request dependency resolution → wire-shaped injection (strings as-is, tables as JSON) |
+| `request_meta.lua` | Pending-request snapshot + header-line serialization shared by the direct-run and import/run pipelines |
 | `global_headers.lua` | Global header merge — per-request headers override by name (case-insensitive) |
 
 #### Parsing & Variable Resolution
@@ -183,7 +184,7 @@ that hand-rolled floats used to apply unevenly).
 | `env.lua` | Environment switching UI |
 | `history.lua` | HTTP request history UI + disk persistence (`stdpath("data")/poste-http/history.json`). `load()` owns a per-entry sanitizer that drops any field the list row or the detail views read with the wrong type (`sanitize_response` / `sanitize_metadata` / `sanitize_assertion_results`) |
 | `format_file.lua` | `.http` file formatter (pure Lua, string-based) |
-| `block_boundary.lua` | Single source of truth for request-block boundary rules (shared by `describe.lua` and `cache.lua`) |
+| `block_boundary.lua` | Single source of truth for request-block boundary rules and named-block ranges (shared by `describe.lua`, `cache.lua`, dependency resolution and the AI block helpers) |
 
 ## VimScript & runtime files
 
@@ -226,4 +227,4 @@ that hand-rolled floats used to apply unevenly).
 
 ---
 
-*File index — Last updated: 2026-10-16*
+*File index — Last updated: 2026-12-06*
