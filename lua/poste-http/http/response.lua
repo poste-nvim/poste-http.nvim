@@ -25,6 +25,16 @@ function M.is_error(response)
   return type(status) == "number" and status >= 400
 end
 
+--- Did the request fail to produce a response at all?
+---
+--- Unlike `is_error`, an HTTP 4xx/5xx IS a completed response: scripts may
+--- assert on it, dependency bodies may be inspected, and a deliberate 404 is
+--- not a transport failure. Only executor/parse errors count here.
+function M.is_transport_error(response)
+  if not response then return true end
+  return response.error ~= nil or response.protocol == "error"
+end
+
 --- Shared canonical error response for protocol executors.
 --- `method` is the request-line keyword ("GRAPHQL" / "GRPC" / "WEBSOCKET")
 --- used for metadata.method and the request-line echo; `msg` is the

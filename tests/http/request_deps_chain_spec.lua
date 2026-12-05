@@ -147,6 +147,30 @@ describe("request_deps chain state across runs (real pipeline entry)", function(
     assert.is_false(request_deps.is_response_cached("dep_err"))
   end)
 
+  it("caches an HTTP 4xx dependency response and substitutes from it", function()
+    -- A 404 is a completed response, not a transport failure: scripts and
+    -- dependency bodies may deliberately inspect it.
+    executors.run = function(_, cb)
+      cb({
+        protocol = "http", status = 404, status_text = "404 Not Found",
+        body = '{"error":"missing"}', headers = {}, ok = false,
+      })
+    end
+
+    local resolved = resolve_impl(table.concat({
+      "### dep_404",
+      "GET http://t.example/missing",
+      "",
+      "### target",
+      "GET http://t.example/x",
+      "X-Err: {{dep_404.response.body.error}}",
+    }, "\n"), 4)
+
+    assert.truthy(resolved)
+    assert.truthy(resolved:match("X%-Err: missing"))
+    assert.is_true(request_deps.is_response_cached("dep_404"))
+  end)
+
   it("caches a successful gRPC dependency whose status is 0", function()
     -- gRPC OK is status 0. The cache gate must follow the protocol-aware
     -- success flag, not the HTTP-shaped "status 0 means no response" rule.

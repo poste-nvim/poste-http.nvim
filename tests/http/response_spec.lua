@@ -53,6 +53,13 @@ describe("response.is_error", function()
       ok = true,
     }))
   end)
+
+  it("separates completed HTTP errors from transport failures", function()
+    assert.is_true(response_mod.is_error({ protocol = "http", status = 404, ok = false }))
+    assert.is_false(response_mod.is_transport_error({ protocol = "http", status = 404, ok = false }))
+    assert.is_true(response_mod.is_transport_error({ protocol = "error", status = 0, ok = false }))
+    assert.is_true(response_mod.is_transport_error({ error = "no URL" }))
+  end)
 end)
 
 describe("response ok stamping", function()

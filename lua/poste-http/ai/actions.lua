@@ -202,7 +202,7 @@ function M.execute_http(text, refs, cb)
     done = true
     if exec_err then
       cb(exec_err, nil)
-    elseif response.error ~= nil or response_mod.is_error(response) then
+    elseif response_mod.is_transport_error(response) then
       local msg = (response.metadata and response.metadata.error)
         or response.status_text or "request failed"
       cb("request failed: " .. tostring(msg), nil)

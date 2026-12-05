@@ -277,7 +277,7 @@ local function execute_dependent_request_async(buf, file, env_name, dep_req, dep
     -- above then served it for the rest of the session — the real cause
     -- lived only in the log, and re-running the dependent block could never
     -- recover until the user re-ran the dependency by hand.
-    if response.error or response_mod.is_error(response) then
+    if response_mod.is_transport_error(response) then
       state.log("WARN", string.format("Dependency '%s' failed: %s",
         dep_req.name, response.error or response.status_text or "request failed"))
       on_complete(nil)
