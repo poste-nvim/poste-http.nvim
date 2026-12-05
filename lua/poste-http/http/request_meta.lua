@@ -65,7 +65,7 @@ function M.enrich_response(response, pending, request_name)
       response.metadata.method = pending.method or ""
     end
   end
-  if request_name and (not response.metadata or not response.metadata.name
+  if request_name ~= nil and (not response.metadata or not response.metadata.name
     or response.metadata.name == "") then
     response.metadata = response.metadata or {}
     response.metadata.name = request_name
