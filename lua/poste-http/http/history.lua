@@ -65,6 +65,10 @@ local function truncate_response(response)
   local r = {}
   for k, v in pairs(response) do r[k] = v end
   cap_field(r, "body")
+  -- Rendering the Body tab memoizes the formatted lines on the live response.
+  -- They are derived from body and can be as large as it, so they must not be
+  -- copied into every history entry or encoded into history.json.
+  r._cached_body = nil
 
   if type(response.metadata) == "table" then
     local m = {}
@@ -107,13 +111,21 @@ local function persist()
   -- the body size); it must not reach disk. Nil it out around the encode —
   -- persist runs synchronously on the main loop, so nothing re-enters.
   local saved_jq = {}
+  local saved_cached = {}
   for i, entry in ipairs(state.http_history) do
     saved_jq[i] = entry._jq
     entry._jq = nil
+    if entry.response then
+      saved_cached[i] = entry.response._cached_body
+      entry.response._cached_body = nil
+    end
   end
   local ok, payload = pcall(vim.json.encode, state.http_history)
   for i, entry in ipairs(state.http_history) do
     entry._jq = saved_jq[i]
+    if entry.response then
+      entry.response._cached_body = saved_cached[i]
+    end
   end
   if not ok or not payload then
     -- Silent return froze the file with zero signal (every later add_entry

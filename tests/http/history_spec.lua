@@ -349,4 +349,16 @@ describe("history.add_entry body capping", function()
     meta.method = "DELETE"
     assert.equals("GET", state.http_history[1].response.metadata.method)
   end)
+
+  it("drops the transient rendered-body cache", function()
+    local resp = {
+      status = 200,
+      body = "first",
+      _cached_body = { "first" },
+      metadata = { method = "GET" },
+    }
+    history.add_entry("cached", resp)
+    assert.is_nil(state.http_history[1].response._cached_body,
+      "the Body-view cache must not be copied into history")
+  end)
 end)
