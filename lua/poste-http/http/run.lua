@@ -231,35 +231,7 @@ local function finalize_response(response, ctx, request_name, assertion_code, sc
       "request did not return a response", 1)
   end
   response = vim.deepcopy(response)
-
-  if state.pending_request then
-    response.metadata = response.metadata or {}
-    -- Response metadata wins; the request snapshot only fills what the
-    -- executor left blank. Request headers/body keep their request-time
-    -- names because the snapshot calls them headers_str/body.
-    local inherited = {
-      { target = "request_headers", source = "headers_str" },
-      { target = "request_body", source = "body" },
-      { target = "timestamp", source = "timestamp" },
-      { target = "env", source = "env" },
-    }
-    for _, field in ipairs(inherited) do
-      if not response.metadata[field.target] then
-        response.metadata[field.target] = state.pending_request[field.source] or ""
-      end
-    end
-    if not response.metadata.method or response.metadata.method == "" then
-      response.metadata.method = state.pending_request.method or ""
-    end
-  end
-  if response.error then
-    response.metadata = response.metadata or {}
-    response.metadata.error = response.metadata.error or response.error
-  end
-  if response.url == "" and state.pending_request then
-    response.url = state.pending_request.url or ""
-  end
-  response.request_name = request_name
+  response = request_meta.enrich_response(response, state.pending_request, request_name)
 
   local is_error = response.error ~= nil or response_mod.is_error(response)
   state.set_response(response)
@@ -364,7 +336,14 @@ local function handle_directive_response(success, response, src_buf, indicator_l
 
       if not vim.api.nvim_buf_is_valid(src_buf) then return end
 
-      if type(response) == "table" and response[1] and response[1].response then
+      local is_chain = type(response) == "table" and response[1] and response[1].response
+      if is_chain then
+        request_meta.enrich_chain(response, state.pending_request)
+      elseif type(response) == "table" then
+        request_meta.enrich_response(response, state.pending_request, resolved.request_name)
+      end
+
+      if is_chain then
         response_buf.reset_multi_response()
         state.set_responses(response, #response)
         state.last_response = response[#response].response
@@ -387,7 +366,7 @@ local function handle_directive_response(success, response, src_buf, indicator_l
         set_result_indicator(src_buf, indicator_line, state.last_response, nil)
       end
 
-      if type(response) == "table" and response[1] and response[1].response then
+      if is_chain then
         for _, item in ipairs(response) do
           local item_name = history_name(item.name, "Request #" .. (item.line or ""))
           add_to_history(item_name, item.response, resolved.path or file)

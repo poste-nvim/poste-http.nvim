@@ -629,6 +629,32 @@ describe("run.run_request run-directive assertions", function()
       "the run directive's assertion block must reach run_assertions")
     assert.is_table(captured_vars, "script_vars flow through alongside the assertion code")
   end)
+
+  it("fills missing request metadata on the directive response", function()
+    local buf = vim.api.nvim_create_buf(false, true)
+    vim.api.nvim_buf_set_lines(buf, 0, -1, false, { "### R", "run #Named" })
+    vim.api.nvim_win_set_buf(0, buf)
+    vim.api.nvim_win_set_cursor(0, { 2, 0 })
+
+    import.resolve_run_at_cursor = function()
+      return { action = "execute", path = "./other.http", line = 1,
+        request_name = "Named", run_line = 2 }
+    end
+    cache.find_request_block_bounds = function() return 1, 2 end
+    assertions.extract_assertion_blocks = function() return "STRIPPED", nil end
+    view.show_view = function() end
+    import.execute_run_directive = function(_resolved, cb)
+      cb(true, { protocol = "http", status = 200, ok = true, headers = {}, body = "",
+        metadata = {} })
+    end
+
+    run.run_request()
+    vim.wait(1000, function() return state.last_response ~= nil end)
+    assert.is_not_nil(state.last_response)
+    assert.equals("Named", state.last_response.request_name)
+    assert.equals("Named", state.last_response.metadata.name)
+    vim.api.nvim_buf_delete(buf, { force = true })
+  end)
 end)
 
 describe("run.run_request with no request at cursor", function()

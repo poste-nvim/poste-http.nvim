@@ -36,4 +36,60 @@ function M.pending(opts)
   }
 end
 
+--- Fill the response's request-side metadata for consumers that render the
+--- Request/Verbose tabs. Missing values come from the request-time snapshot,
+--- never from the response's arrival time.
+--- @param response table
+--- @param pending table|nil
+--- @param request_name string|nil
+--- @return table
+function M.enrich_response(response, pending, request_name)
+  if type(response) ~= "table" then return response end
+  if pending then
+    response.metadata = response.metadata or {}
+    -- Response metadata wins; the request snapshot only fills what the
+    -- executor left blank.
+    local inherited = {
+      { target = "request_headers", source = "headers_str" },
+      { target = "request_body", source = "body" },
+      { target = "timestamp", source = "timestamp" },
+      { target = "env", source = "env" },
+      { target = "name", source = "name" },
+    }
+    for _, field in ipairs(inherited) do
+      if not response.metadata[field.target] then
+        response.metadata[field.target] = pending[field.source] or ""
+      end
+    end
+    if not response.metadata.method or response.metadata.method == "" then
+      response.metadata.method = pending.method or ""
+    end
+  end
+  if request_name and (not response.metadata or not response.metadata.name
+    or response.metadata.name == "") then
+    response.metadata = response.metadata or {}
+    response.metadata.name = request_name
+  end
+  if response.error then
+    response.metadata = response.metadata or {}
+    response.metadata.error = response.metadata.error or response.error
+  end
+  if response.url == "" and pending then
+    response.url = pending.url or ""
+  end
+  if request_name ~= nil then
+    response.request_name = request_name
+  end
+  return response
+end
+
+--- Enrich a multi-response chain ({ { name = ..., response = ... }, ... }).
+--- @param items table[]|nil
+--- @param pending table|nil
+function M.enrich_chain(items, pending)
+  for _, item in ipairs(items or {}) do
+    M.enrich_response(item.response, pending, item.name)
+  end
+end
+
 return M

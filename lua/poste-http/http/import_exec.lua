@@ -134,16 +134,7 @@ function M.execute_import_via_curl(resolved_content, file_path, block_line, env_
     -- request name/headers/body even when there is no pending_request context
     -- (multi-response chains, orchestration client.run calls).
     if response then
-      response.metadata = response.metadata or {}
-      local md = response.metadata
-      if not md.method or md.method == "" then md.method = method end
-      if not md.request_headers then md.request_headers = pending.headers_str end
-      if not md.request_body then md.request_body = body end
-      if not md.timestamp then md.timestamp = pending.timestamp end
-      if not md.env then md.env = req_env end
-      if not response.request_name or response.request_name == "" then
-        response.request_name = meta.name or ""
-      end
+      request_meta.enrich_response(response, pending, meta.name or "")
     end
     if callback then callback(response) end
   end)
