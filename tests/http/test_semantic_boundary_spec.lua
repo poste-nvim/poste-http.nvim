@@ -66,6 +66,11 @@ describe("block_boundary shared helper", function()
     assert.equals(15, e)
     assert.equals(15, l)
   end)
+
+  it("block_end stops before the next separator", function()
+    assert.equals(13, block_boundary.block_end(magic_lines, 1))
+    assert.equals(15, block_boundary.block_end(magic_lines, 14))
+  end)
 end)
 
 describe("semantic block boundary", function()

@@ -22,7 +22,7 @@ local block_boundary = require("poste-http.http.block_boundary")
 local M = {}
 
 local function find_block_end_in_lines(lines, block_start)
-  return (block_boundary.compute_block_range(lines, block_start))
+  return block_boundary.block_end(lines, block_start)
 end
 
 local function find_block_end(content, block_start)

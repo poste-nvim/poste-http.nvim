@@ -8,9 +8,13 @@ local function trimmed(line)
   return vim.trim(line)
 end
 
+local function is_separator(line)
+  return type(line) == "string" and line:match("^%s*###") ~= nil
+end
+
 --- A `###` separator line starts a new request block.
 function M.is_separator(line)
-  return line:match("^%s*###") ~= nil
+  return is_separator(line)
 end
 
 --- A comment line (`# ...` or `-- ...`). Empty lines are not comments.
@@ -34,14 +38,7 @@ end
 ---   [start, end_line]; a block with no content line at all (header-only,
 ---   cursor parked on the separator) falls back to `start` itself
 function M.compute_block_range(lines, start)
-  local n = #lines
-  local end_line = n
-  for i = start + 1, n do
-    if M.is_separator(lines[i]) then
-      end_line = i - 1
-      break
-    end
-  end
+  local end_line = M.block_end(lines, start)
 
   local last_content = start
   for i = end_line, start, -1 do
@@ -52,6 +49,22 @@ function M.compute_block_range(lines, start)
   end
 
   return end_line, last_content
+end
+
+--- End line of the block starting at `start`: the line before the next
+--- separator, or the last line. Kept separate from `compute_block_range` when
+--- callers only need the boundary (no second backward scan for content).
+--- @param lines string[]
+--- @param start number
+--- @return integer
+function M.block_end(lines, start)
+  local n = #lines
+  for i = start + 1, n do
+    if is_separator(lines[i]) then
+      return i - 1
+    end
+  end
+  return n
 end
 
 --- Named request blocks in content: `### name` headers only, each range
