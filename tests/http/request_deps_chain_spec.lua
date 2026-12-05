@@ -146,6 +146,30 @@ describe("request_deps chain state across runs (real pipeline entry)", function(
     assert.truthy(first)
     assert.is_false(request_deps.is_response_cached("dep_err"))
   end)
+
+  it("caches a successful gRPC dependency whose status is 0", function()
+    -- gRPC OK is status 0. The cache gate must follow the protocol-aware
+    -- success flag, not the HTTP-shaped "status 0 means no response" rule.
+    executors.run = function(_, cb)
+      cb({
+        protocol = "grpc", status = 0, status_text = "OK",
+        body = '{"token":"abc"}', headers = {}, ok = true,
+      })
+    end
+
+    local resolved = resolve_impl(table.concat({
+      "### dep_grpc",
+      "GRPC localhost:50051/pkg.Svc/Login",
+      "",
+      "### target",
+      "GET http://t.example/x",
+      "X-Token: {{dep_grpc.response.body.token}}",
+    }, "\n"), 6)
+
+    assert.truthy(resolved)
+    assert.truthy(resolved:match("X%-Token: abc"))
+    assert.is_true(request_deps.is_response_cached("dep_grpc"))
+  end)
 end)
 
 describe("request_deps multi-line replacement values", function()

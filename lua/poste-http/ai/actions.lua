@@ -7,6 +7,7 @@
 --- into chat content.
 
 local M = {}
+local response_mod = require("poste-http.http.response")
 
 --- Read-only methods (Lua patterns have no alternation, hence the table).
 local READONLY_METHODS = {
@@ -201,7 +202,7 @@ function M.execute_http(text, refs, cb)
     done = true
     if exec_err then
       cb(exec_err, nil)
-    elseif response.protocol == "error" or (response.status or 0) == 0 then
+    elseif response.error ~= nil or response_mod.is_error(response) then
       local msg = (response.metadata and response.metadata.error)
         or response.status_text or "request failed"
       cb("request failed: " .. tostring(msg), nil)

@@ -42,6 +42,17 @@ describe("response.is_error", function()
   it("treats protocol='error' as an error in the fallback", function()
     assert.is_true(response_mod.is_error({ protocol = "error", status = 0 }))
   end)
+
+  it("keeps a successful gRPC status 0 out of the HTTP-shaped error gate", function()
+    -- gRPC OK is status 0. Consumers that add their own `status == 0`
+    -- transport-error rule reject every successful gRPC call.
+    assert.is_false(response_mod.is_error({
+      protocol = "grpc",
+      status = 0,
+      status_text = "OK",
+      ok = true,
+    }))
+  end)
 end)
 
 describe("response ok stamping", function()

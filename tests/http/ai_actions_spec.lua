@@ -31,6 +31,77 @@ end)
 describe("ai.actions.execute_http completion", function()
   local state = require("poste-http.state")
 
+  local function stub_timer(poll)
+    local uv = vim.uv or vim.loop
+    local original = uv.new_timer
+    uv.new_timer = function()
+      return {
+        start = function(_, _, _, callback) poll.callback = callback end,
+        stop = function() end,
+        close = function() end,
+        is_closing = function() return false end,
+      }
+    end
+    return function() uv.new_timer = original end
+  end
+
+  local function execute_and_poll(response)
+    local poll = {}
+    local restore_timer = stub_timer(poll)
+    local orig_vsplit = vim.cmd.vsplit
+    local orig_run_request = require("poste-http.http.run").run_request
+    local orig_clear = state.clear_request_scoped
+    local orig_window = vim.api.nvim_get_current_win()
+    local scratch
+    local result
+
+    vim.cmd.vsplit = function() end
+    state.clear_request_scoped = function()
+      orig_clear()
+      scratch = vim.api.nvim_create_buf(false, true)
+      vim.api.nvim_win_set_buf(vim.api.nvim_get_current_win(), scratch)
+    end
+    require("poste-http.http.run").run_request = function()
+      state.clear_request_scoped()
+      state.set_response(response)
+      state.finish_run()
+    end
+
+    actions.execute_http("GET /x", {}, function(err, note)
+      result = { err = err, note = note }
+    end)
+    assert.is_function(poll.callback)
+    poll.callback()
+    vim.wait(100, function() return result ~= nil end)
+
+    restore_timer()
+    vim.cmd.vsplit = orig_vsplit
+    state.clear_request_scoped = orig_clear
+    require("poste-http.http.run").run_request = orig_run_request
+    if vim.api.nvim_win_is_valid(orig_window) then
+      pcall(vim.api.nvim_set_current_win, orig_window)
+    end
+    if scratch and vim.api.nvim_buf_is_valid(scratch) then
+      vim.api.nvim_buf_delete(scratch, { force = true })
+    end
+    return result
+  end
+
+  it("accepts a successful gRPC status 0 as a completed run", function()
+    local saved = state.last_response
+    local result = execute_and_poll({
+      protocol = "grpc", status = 0, status_text = "OK",
+      url = "localhost:50051/pkg.Svc/Echo", body = '{"ok":true}',
+      headers = {}, ok = true,
+    })
+    state.last_response = saved
+
+    assert.truthy(result)
+    assert.is_nil(result.err)
+    assert.matches("✓ ran", result.note or "")
+    assert.matches("0 OK", result.note or "")
+  end)
+
   it("rejects a seeded last_response after a no-result run", function()
     local saved_last_response = state.last_response
     local uv = vim.uv or vim.loop

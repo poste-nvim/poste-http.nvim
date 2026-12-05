@@ -294,8 +294,10 @@ local function finalize_response(response, ctx, request_name, assertion_code, sc
 
   emit_response(response, request_name, file, assertion_results, state.last_script_logs)
 
+  -- Executor failures are the only transport errors here. Protocol semantics
+  -- differ: gRPC OK is status 0, so a bare `status == 0` check rejected every
+  -- successful gRPC call. The stamped `ok` flag already owns that distinction.
   local transport_error = response.error ~= nil or response.protocol == "error"
-    or tonumber(response.status) == 0
   if transport_error then
     local reason = response.metadata and (response.metadata.error or response.status_text)
       or response.status_text or response.error or "request failed"

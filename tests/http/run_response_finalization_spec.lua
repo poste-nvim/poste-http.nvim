@@ -10,6 +10,8 @@ describe("run response finalization", function()
   local event_data
   local orig_execute
   local orig_unsub
+  local notifications
+  local orig_vim_notify
 
   before_each(function()
     package.loaded["poste-http.http.run"] = nil
@@ -20,6 +22,11 @@ describe("run response finalization", function()
     state.set_script_logs(nil)
     event_data = nil
     orig_unsub = event.on("response:ready", function(data) event_data = data end)
+    notifications = {}
+    orig_vim_notify = vim.notify
+    vim.notify = function(msg, level)
+      notifications[#notifications + 1] = { msg = msg, level = level }
+    end
 
     local executors = require("poste-http.http.executors")
     orig_execute = executors.run
@@ -28,6 +35,10 @@ describe("run response finalization", function()
   after_each(function()
     if orig_unsub then orig_unsub() end
     event.clear("response:ready")
+    if orig_vim_notify then
+      vim.notify = orig_vim_notify
+      orig_vim_notify = nil
+    end
     if orig_execute then
       require("poste-http.http.executors").run = orig_execute
       orig_execute = nil
@@ -81,6 +92,25 @@ describe("run response finalization", function()
     assert.truthy(resp.metadata.timestamp)
     assert.equal(resp, event_data.response)
     assert.equal("broken", event_data.request_name)
+  end)
+
+  it("does not report a successful gRPC status 0 as a transport failure", function()
+    run_request({
+      "### health",
+      "GRPC localhost:50051/grpc.health.v1.Health/Check",
+    }, {
+      protocol = "grpc",
+      status = 0,
+      status_text = "OK",
+      url = "localhost:50051/grpc.health.v1.Health/Check",
+      body = '{"status":"SERVING"}',
+      ok = true,
+      metadata = { method = "GRPC", exit_code = "0" },
+    })
+
+    assert.is_false(require("poste-http.http.response").is_error(state.last_response))
+    assert.equals(0, #notifications,
+      "a successful gRPC call must not produce a 'request failed' notification")
   end)
 
   it("runs assertions before response:ready and publishes their results", function()
