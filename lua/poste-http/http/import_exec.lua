@@ -16,23 +16,12 @@ local curl_exec = require("poste-http.http.curl_exec")
 local describe = require("poste-http.http.describe")
 local vars = require("poste-http.http.vars")
 local global_headers = require("poste-http.http.global_headers")
+local block_boundary = require("poste-http.http.block_boundary")
 
 local M = {}
 
---- Find the end line of a request block in content.
---- @param content string  Full file content
---- @param block_start number  ### marker line (1-indexed)
---- @return number  End line of the block
---- End line of a request block: the line before the next `###` separator, or
---- the last line. Callers that already hold the lines array pass it; the
---- content variant splits once.
 local function find_block_end_in_lines(lines, block_start)
-  for i = block_start + 1, #lines do
-    if lines[i]:match("^%s*###") then
-      return i - 1
-    end
-  end
-  return #lines
+  return (block_boundary.compute_block_range(lines, block_start))
 end
 
 local function find_block_end(content, block_start)
@@ -428,11 +417,11 @@ function M.apply_variable_overrides(content, block_line, var_map)
   local i = block_line + 1
   while i <= #lines do
     local trimmed = vim.trim(lines[i])
-    if trimmed:match("^###") then
+    if block_boundary.is_separator(lines[i]) then
       -- The NEXT block's separator. Never scan past it: a vars-only block
       -- (no request line) used to leak its overrides into the following
       -- request. `#`/`##` comments stay skippable below — the boundary is
-      -- exactly three hashes, same rule as find_block_end.
+      -- a line starting with `###`, same rule as block_boundary.is_separator.
       break
     elseif trimmed == "" or trimmed:match("^@") or trimmed:match("^%-") or trimmed:match("^#") then
       inject_at = i
