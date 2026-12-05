@@ -90,7 +90,7 @@ function M.find_file_upwards(filename, start_dir)
   if not filename or filename == "" then return nil end
   local dir = start_dir or vim.fn.getcwd()
   while true do
-    local candidate = dir .. "/" .. filename
+    local candidate = vim.fs.joinpath(dir, filename)
     if vim.fn.filereadable(candidate) == 1 then
       return candidate
     end

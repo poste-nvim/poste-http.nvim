@@ -140,6 +140,22 @@ describe("find_file_upwards", function()
   it("returns nil for non-existent directory", function()
     assert.is_nil(util.find_file_upwards("env.json", "/nonexistent_dir_xyz_12345"))
   end)
+
+  it("returns a path that round-trips through the filesystem API", function()
+    -- Joining with "/" directly mixed separators on Windows. Build the path
+    -- with vim.fs.joinpath and let filereadable decide.
+    local dir = vim.fn.tempname()
+    vim.fn.mkdir(dir, "p")
+    local file = vim.fs.joinpath(dir, "probe.json")
+    local f = assert(io.open(file, "w"))
+    f:write("{}")
+    f:close()
+
+    assert.equals(file, util.find_file_upwards("probe.json", dir))
+
+    os.remove(file)
+    vim.fn.delete(dir, "rf")
+  end)
 end)
 
 ---------------------------------------------------------------------------
