@@ -3,6 +3,7 @@
 --- Extracted from the former format.lua god module.
 local data = require("poste-http.http.data")
 local text = require("poste-http.ui.text")
+local fmt_util = require("poste-http.http.format.util")
 
 local M = {}
 
@@ -12,23 +13,6 @@ local M = {}
 local REQUEST_METHODS = {}
 for _, m in ipairs(data.http_methods) do
   REQUEST_METHODS[m] = true
-end
-
---- Split a string into lines
-local function split_lines(str)
-  if not str or str == "" then return {} end
-  local lines = {}
-  local idx = 1
-  while idx <= #str do
-    local next_idx = str:find("\n", idx)
-    if not next_idx then
-      table.insert(lines, str:sub(idx))
-      break
-    end
-    table.insert(lines, str:sub(idx, next_idx - 1))
-    idx = next_idx + 1
-  end
-  return lines
 end
 
 --- Parse multipart/form-data boundary from Content-Type header.
@@ -153,7 +137,7 @@ end
 
 function M.strip_request_preamble(raw_body, _raw_headers)
   if not raw_body or raw_body == "" then return raw_body end
-  local all_lines = split_lines(raw_body)
+  local all_lines = fmt_util.split_lines(raw_body)
 
   local first_content = nil
   for i, line in ipairs(all_lines) do
