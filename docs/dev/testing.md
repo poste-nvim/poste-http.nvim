@@ -8,7 +8,7 @@
 # Run all tests (tree-sitter grammar + injection + Lua)
 tests/run.sh
 
-# Run Lua tests only against a specific plenary install
+# Run every suite against a specific plenary install
 tests/run.sh /path/to/plenary.nvim
 
 # Run contract tests only
@@ -37,8 +37,13 @@ CI runs `tests/run.sh` on GitHub Actions (`.github/workflows/ci.yml`): tree-sitt
 # Run all Lua tests
 tests/run.sh
 
-# Run specific test file
-busted tests/http/resolve_spec.lua
+# Run a specific spec through Neovim + plenary
+nvim --headless -u tests/minimal_init.lua \
+  -c "set rtp+=$HOME/.local/share/nvim/lazy/plenary.nvim" \
+  -c "set rtp+=." \
+  -c "runtime plugin/plenary.vim" \
+  -c "lua require('plenary.busted').run('tests/http/vars_spec.lua')" \
+  -c "qa"
 ```
 
 ## Manual Testing
@@ -65,4 +70,4 @@ websocket`). See `playground/README.md` for the full layout and scenarios.
 
 ---
 
-*Testing guide — Last updated: 2026-07-26*
+*Testing guide — Last updated: 2026-12-08*
