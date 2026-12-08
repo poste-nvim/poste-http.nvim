@@ -10,8 +10,11 @@ local notify = require("poste-http.ui.notify").notify
 
 local M = {}
 
-local function use_ts()
-  return require("poste-http.http.ts_query").feature_enabled("outline")
+local function use_ts(buf)
+  -- Parser availability matters as much as the config switch: a stale or
+  -- missing parser made query_nodes return no matches, so the outline
+  -- rendered one blank row instead of falling back to the Lua scan.
+  return require("poste-http.http.ts_query").enabled_for(buf, "outline")
 end
 
 local active = nil
@@ -201,7 +204,7 @@ end
 
 local function collect_items(buf)
   local items
-  if use_ts() then
+  if use_ts(buf) then
     items = ts_collect_items(buf)
   else
     items = collect_file_scope_vars(buf)
