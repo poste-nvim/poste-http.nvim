@@ -581,7 +581,7 @@ function M.extract_request_block(buf, start_line)
   local header_line = nil
   for i = start_line, 1, -1 do
     local text = header_lines[i] or ""
-    if text:match("^%s*###") then
+    if block_boundary.is_separator(text) then
       header_line = i
       break
     end
@@ -596,7 +596,7 @@ function M.extract_request_block(buf, start_line)
   local body_lines = vim.api.nvim_buf_get_lines(buf, header_line - 1, total, false)
   for i, text in ipairs(body_lines) do
     local line_no = header_line + i - 1
-    if text:match("^%s*###") then
+    if block_boundary.is_separator(text) then
       if line_no == header_line then
         name = text:match("^%s*###%s+(.*)$") or ""
       else
@@ -638,7 +638,7 @@ function M.find_request_line(buf, start_line)
     local line_no = block.start_line + i
     local trimmed = vim.trim(text)
 
-    if text:match("^%s*###") then break end
+    if block_boundary.is_separator(text) then break end
 
     if in_prescript then
       if trimmed == "%}" then
