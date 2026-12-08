@@ -85,6 +85,20 @@ end)
 ]])
     assert.equals(0, result.failed, table.concat(result.tests[1].errors, " | "))
   end)
+
+  it("skips header entries that are not pairs", function()
+    local malformed = {
+      status = 200,
+      body = "{}",
+      headers = { "X-Broken", { "Content-Type", "application/json" }, 42 },
+    }
+    local result = assertions.run_assertions(malformed, [[
+client.test("survives", function()
+  client.assert(response.headers["content-type"] == "application/json", "miss")
+end)
+]])
+    assert.equals(0, result.failed, table.concat(result.tests[1].errors, " | "))
+  end)
 end)
 
 describe("format_assertions shape drift", function()
