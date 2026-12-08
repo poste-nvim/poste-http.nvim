@@ -20,6 +20,7 @@ describe("commands", function()
       "PosteHttpRun", "PosteHttpEnv", "PosteHttpPasteCurl",
       "PosteHttpImportOpenAPI", "PosteHttpImportSwagger", "PosteHttpImportPostman",
       "PosteHttpCopyAsCurl", "PosteHttpHelp", "PosteHttpImportResolve",
+      "PosteHttpChat",
       "PosteHttpCmpStatus", "PosteHttpCmpProfile",
       "PosteHttpSymbols", "PosteHttpOutline", "PosteHttpFormat", "PosteHttpHistory",
       "PosteHttpHistoryClear", "PosteHttpClearCache", "PosteHttpTSInspect",

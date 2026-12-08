@@ -9,7 +9,7 @@ function M.setup_buffer_keymaps(buf)
   -- Resolve now: closures below pass `buf` to nvim_buf_*/sign_* APIs that
   -- reject 0 (sign_unplace(buffer=0) raises E158).
   if buf == 0 then buf = vim.api.nvim_get_current_buf() end
-  local nav_ok, nav = pcall(require, "poste-http.http.nav")
+  local nav_ok = pcall(require, "poste-http.http.nav")
   local run_ok, run = pcall(require, "poste-http.http.run")
 
   local specs = {
@@ -24,7 +24,9 @@ function M.setup_buffer_keymaps(buf)
     { action = "toggle_outline", default = "gs", handler = function()
       require("poste-http.http.symbols").show_symbols()
     end },
-    { action = "pick_env", default = "<leader>vv", handler = require("poste-http.http.env").pick_env },
+    { action = "pick_env", default = "<leader>vv", handler = function()
+      require("poste-http.http.env").pick_env()
+    end },
     { action = "show_history", default = "<leader>l", handler = function()
       require("poste-http.http.history").show()
     end },
@@ -61,11 +63,21 @@ function M.setup_buffer_keymaps(buf)
 
   if nav_ok then
     local nav_specs = {
-      { action = "jump_next", default = "]]", handler = function() nav.jump_next() end },
-      { action = "jump_prev", default = "[[", handler = function() nav.jump_prev() end },
-      { action = "goto_definition", default = "gd", handler = function() nav.goto_definition() end },
-      { action = "goto_references", default = "grr", handler = function() nav.goto_references() end },
-      { action = "show_var_value", default = "K", handler = nav.show_var_value },
+      { action = "jump_next", default = "]]", handler = function()
+        require("poste-http.http.nav").jump_next()
+      end },
+      { action = "jump_prev", default = "[[", handler = function()
+        require("poste-http.http.nav").jump_prev()
+      end },
+      { action = "goto_definition", default = "gd", handler = function()
+        require("poste-http.http.nav").goto_definition()
+      end },
+      { action = "goto_references", default = "grr", handler = function()
+        require("poste-http.http.nav").goto_references()
+      end },
+      { action = "show_var_value", default = "K", handler = function()
+        require("poste-http.http.nav").show_var_value()
+      end },
       { action = "show_variable_inspector", default = "gi", handler = function()
         require("poste-http.http.variable_inspector").show_inspector()
       end },
@@ -82,20 +94,20 @@ function M.setup_buffer_keymaps(buf)
   local textobj_ok, textobj = pcall(require, "poste-http.http.textobj")
   if textobj_ok then
     local plug = {
-      { plug = "<Plug>(PosteHttpSelectBlock)", handler = textobj.select_request_block },
-      { plug = "<Plug>(PosteHttpSelectHeaders)", handler = textobj.select_headers },
-      { plug = "<Plug>(PosteHttpSelectBody)", handler = textobj.select_body },
-      { plug = "<Plug>(PosteHttpSelectScript)", handler = textobj.select_script },
+      { plug = "<Plug>(PosteHttpSelectBlock)", handler = function() textobj.select_request_block() end },
+      { plug = "<Plug>(PosteHttpSelectHeaders)", handler = function() textobj.select_headers() end },
+      { plug = "<Plug>(PosteHttpSelectBody)", handler = function() textobj.select_body() end },
+      { plug = "<Plug>(PosteHttpSelectScript)", handler = function() textobj.select_script() end },
     }
     for _, entry in ipairs(plug) do
       pcall(vim.keymap.set, "x", entry.plug, entry.handler,
         { buffer = buf, noremap = true, silent = true, desc = "poste-http text object" })
     end
     local textobj_specs = {
-      { action = "textobj_block", default = "aR", handler = textobj.select_request_block },
-      { action = "textobj_headers", default = "iH", handler = textobj.select_headers },
-      { action = "textobj_body", default = "iB", handler = textobj.select_body },
-      { action = "textobj_script", default = "iS", handler = textobj.select_script },
+      { action = "textobj_block", default = "aR", handler = function() textobj.select_request_block() end },
+      { action = "textobj_headers", default = "iH", handler = function() textobj.select_headers() end },
+      { action = "textobj_body", default = "iB", handler = function() textobj.select_body() end },
+      { action = "textobj_script", default = "iS", handler = function() textobj.select_script() end },
     }
     for _, spec in ipairs(textobj_specs) do
       spec.opts = { modes = "x" }
