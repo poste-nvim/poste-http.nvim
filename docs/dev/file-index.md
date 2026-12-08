@@ -17,7 +17,7 @@
 | `buffer_setup.lua` | Buffer boilerplate creation |
 | `constants.lua` | Shared constants |
 | `help.lua` | Help window |
-| `commands.lua` | `:PosteHttp*` command registration (`M.status()` backs `:PosteHttpInfo` in plugin/poste.lua) |
+| `commands.lua` | Main `:PosteHttp*` command table, registered from `setup()` (`M.status()` backs `:PosteHttpInfo`) |
 | `event.lua` | In-process pub/sub bus (`on`/`once`/`emit`/`clear`), pcall-guarded handlers |
 | `health.lua` | `:checkhealth poste-http` |
 | `install.lua` | Parser build/install helpers (`ensure_parsers`, `force_build`) |
@@ -190,7 +190,7 @@ that hand-rolled floats used to apply unevenly).
 
 | File | Description |
 |------|-------------|
-| `plugin/poste.lua` | Plugin entry — sourced on startup, registers commands/autocmds via `poste-http` |
+| `plugin/poste.lua` | Plugin entry — preloads modules, runs `setup()`, and registers `:PosteHttpInfo` / `:PosteHttpTSStatus` plus filetype autocmds |
 | `syntax/poste_http.vim` | HTTP syntax highlighting (fallback when tree-sitter is unavailable) |
 | `ftdetect/poste.vim` | Filetype detection (`.http`, `.rest`) |
 | `after/ftdetect/poste.vim` | Late filetype fix-ups (wins over other plugins' `ftdetect`) |

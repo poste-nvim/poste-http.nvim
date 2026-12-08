@@ -76,7 +76,7 @@ for _, buf in ipairs(vim.api.nvim_list_bufs()) do
   end
 end
 
--- PosteHttpInfo: show binary, version, and completion engine status.
+-- PosteHttpInfo: show curl/parser availability and completion-engine status.
 -- (PosteTree was a duplicate of PosteHttpTSInspect and was removed.)
 pcall(vim.api.nvim_del_user_command, "PosteHttpInfo")
 

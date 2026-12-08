@@ -151,8 +151,8 @@ No Rust dependency.
 
 | Layer | Tool | Location |
 |-------|------|----------|
-| Lua unit tests | busted (`tests/run.sh`) | `tests/http/*_spec.lua` |
-| Contract tests | busted | `tests/contract/` |
+| Lua unit tests | plenary busted (`tests/run.sh`) | `tests/http/*_spec.lua`, root `tests/*_spec.lua` |
+| Contract tests | plenary busted | `tests/contract/` |
 | Tree-sitter grammar | `tree-sitter test` | `tree-sitter-poste-http/` |
 
 ---
@@ -166,4 +166,4 @@ No Rust dependency.
 
 ---
 
-*Architecture overview — Last updated: 2026-09-05*
+*Architecture overview — Last updated: 2026-12-08*
