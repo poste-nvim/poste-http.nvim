@@ -25,6 +25,18 @@ local METHOD_HL = {
   RUN = "PosteRun",
 }
 
+--- Method token → highlight group map (read-only).
+--- Exposed so drift guards can compare it with the syntax data and the
+--- highlight-group definitions without re-parsing this file.
+--- @return table<string, string>
+function M.method_groups()
+  local copy = {}
+  for method, group in pairs(METHOD_HL) do
+    copy[method] = group
+  end
+  return copy
+end
+
 --- Highlight group for an HTTP method token (case-insensitive).
 --- Unknown / placeholder methods ("", "--", nil) map to PosteMethodOther.
 --- Callers with extra semantics (e.g. outline's "@" file vars) special-case
