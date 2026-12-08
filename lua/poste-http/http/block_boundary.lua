@@ -9,7 +9,8 @@ local function trimmed(line)
 end
 
 local function is_separator(line)
-  return type(line) == "string" and line:match("^%s*###") ~= nil
+  if type(line) ~= "string" then return false end
+  return line:match("^%s*###%s*$") ~= nil or line:match("^%s*###%s+%S") ~= nil
 end
 
 --- A `###` separator line starts a new request block.

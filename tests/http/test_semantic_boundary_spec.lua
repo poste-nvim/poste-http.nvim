@@ -35,6 +35,7 @@ describe("block_boundary shared helper", function()
     assert.is_true(block_boundary.is_separator("  ### Get"))
     assert.is_false(block_boundary.is_separator("GET /x"))
     assert.is_false(block_boundary.is_separator("# not a separator"))
+    assert.is_false(block_boundary.is_separator("#### markdown heading"))
   end)
 
   it("is_comment", function()
