@@ -129,12 +129,18 @@ M._exec_context = nil
 function M.with_exec_context(context, fn)
   local saved = M._exec_context
   M._exec_context = context
-  local results = { pcall(fn) }
+  -- Keep the result count explicitly: a table constructor stops at the first
+  -- nil, so `{ pcall(fn) }` silently truncated `nil, err` and `unpack` then
+  -- returned nothing at all.
+  local function pack(...)
+    return { n = select("#", ...), ... }
+  end
+  local results = pack(pcall(fn))
   M._exec_context = saved
   if not results[1] then
     error(results[2], 0)
   end
-  return unpack(results, 2)
+  return unpack(results, 2, results.n)
 end
 
 M._json = {

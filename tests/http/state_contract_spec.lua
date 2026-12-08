@@ -285,4 +285,13 @@ describe("state.with_exec_context", function()
     assert.equals(2, b)
     assert.equals(3, c)
   end)
+
+  it("keeps values after a leading nil", function()
+    local a, b, c = state.with_exec_context({ file = "inner.http", line = 9 }, function()
+      return nil, "second", "third"
+    end)
+    assert.is_nil(a)
+    assert.equals("second", b)
+    assert.equals("third", c)
+  end)
 end)
