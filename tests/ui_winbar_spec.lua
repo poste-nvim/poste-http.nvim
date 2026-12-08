@@ -52,6 +52,10 @@ describe("poste-http.ui.winbar", function()
       assert.equals("ab", winbar.escape("a\0b"))
       assert.equals("ab", winbar.escape("a\0\0b"))
     end)
+
+    it("keeps dynamic labels on one line", function()
+      assert.equals("a b", winbar.escape("a\nb"))
+    end)
   end)
 
   describe("cycle", function()

@@ -13,7 +13,11 @@ local M = {}
 --- env names): a literal "%" would otherwise be read as a statusline flag
 --- ("50%" mangles the rest of the bar, "%*" ends highlight runs early).
 function M.escape(s)
-  return (text.strip_nul(tostring(s or "")):gsub("%%", "%%%%"))
+  -- Labels can come from persisted history names. Keep the winbar a single
+  -- physical row (control characters, including newlines, become spaces)
+  -- before escaping statusline flags.
+  local one_line = text.strip_nul(tostring(s or "")):gsub("%c", " ")
+  return (one_line:gsub("%%", "%%%%"))
 end
 
 --- Render the request-buffer env bar: env name on the left, help hint on
