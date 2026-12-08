@@ -51,7 +51,7 @@ end
 --- @param request_name string|nil
 --- @return table
 function M.enrich_response(response, pending, request_name)
-  if type(response) ~= "table" then return response end
+  if type(response) ~= "table" then return {} end
   if response.metadata ~= nil and type(response.metadata) ~= "table" then
     response.metadata = nil
   end

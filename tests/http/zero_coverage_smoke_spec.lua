@@ -83,6 +83,12 @@ describe("zero-coverage smoke specs", function()
       assert.equals("named", response.metadata.name)
       assert.equals("https://x", response.url)
     end)
+
+    it("returns a table for a non-table response", function()
+      local response = request_meta.enrich_response("legacy", nil, nil)
+      assert.is_table(response)
+      assert.equals(0, vim.tbl_count(response))
+    end)
   end)
 
   ---------------------------------------------------------------------------
