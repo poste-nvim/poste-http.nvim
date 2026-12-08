@@ -751,3 +751,19 @@ lesson itself, so cite the source file that holds the fix, not the archive.
   share one magic draw regardless of definition order and cycles stay
   literal. See `lua/poste-http/http/vars.lua`,
   `lua/poste-http/http/scripts.lua`, `tests/http/scripts_vars_spec.lua`.
+
+- 2026-12-08: `#### heading` is a request block, not a markdown heading. The
+  grammar token is exactly `###`; the rest of the line is `request_name`
+  (`# heading`). Tightening `block_boundary.is_separator` to require a
+  space/end made Lua disagree with the parser, and the formatter's
+  `^###%s*(.*)` read `## heading` before trimming, dropping one hash. Keep
+  one `request_name` helper and test against the actual tree-sitter parse.
+  See `lua/poste-http/http/block_boundary.lua`,
+  `lua/poste-http/http/format_file.lua`, `tests/http/test_semantic_boundary_spec.lua`.
+
+- 2026-12-08: data from persisted history reaches "single-line" renderers
+  (`ui/columns` rows, winbar labels) and `nvim_buf_set_lines` rejects any
+  item containing a newline. Sanitize control characters to spaces at the
+  render boundary (`ui/columns.cell_text`, `ui/winbar.escape`), not only NUL:
+  tabs also desynchronize `strdisplaywidth` padding from byte-based extmark
+  columns. See `tests/ui_columns_spec.lua`, `tests/ui_winbar_spec.lua`.
