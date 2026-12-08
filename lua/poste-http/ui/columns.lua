@@ -72,7 +72,13 @@ local function cell_text(v)
   -- (the column-layout contract), but a NUL byte handed to vim.fn
   -- strdisplaywidth/strcharpart becomes a Blob (Vim E976) and takes down the
   -- whole render — ui/text.strip_nul is the shared pre-vim.fn gate.
-  return ui_text.strip_nul(tostring(v)), nil
+  local s = ui_text.strip_nul(tostring(v))
+  -- Rows are buffer lines. A newline from a corrupt history name makes
+  -- nvim_buf_set_lines reject the whole render; tabs also break the
+  -- strdisplaywidth padding. Normalize both to a single space here so the
+  -- measured width and the reported byte ranges describe the written text.
+  s = s:gsub("%c", " ")
+  return s, nil
 end
 
 --- @param rows table[]

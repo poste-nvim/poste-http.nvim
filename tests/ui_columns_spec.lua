@@ -123,6 +123,27 @@ describe("poste-http.ui.columns", function()
     assert.equals("ab..", lines[1])
   end)
 
+  it("keeps cells single-line for corrupt values", function()
+    -- A hand-edited history name can carry "\n"; the row is written with
+    -- nvim_buf_set_lines, which rejects any item containing a newline.
+    local lines, cells = columns.render(
+      { { "a\nb", "x" } },
+      { { width = 4 }, { width = 2 } },
+      {}
+    )
+    assert.equals(1, #lines)
+    assert.not_matches("\n", lines[1])
+    assert.equals("a b", cells[1][1].text)
+  end)
+
+  it("expands tabs before measuring so widths and byte ranges stay aligned", function()
+    local lines, cells = columns.render({ { "a\tb", "x" } }, { { width = 8 }, { width = 2 } }, {})
+    assert.equals("a b", cells[1][1].text)
+    assert.equals(9, cells[1][2].col)
+    assert.equals(10, cells[1][2].end_col)
+    assert.equals("a b      x ", lines[1])
+  end)
+
   it("truncates by display width, keeping wide characters intact", function()
     local lines = columns.render({ { "中文测试" } }, { { max = 5 } }, {})
     assert.equals("中...", lines[1])

@@ -116,6 +116,14 @@ describe("history.format_list_line", function()
     local line = history.format_list_line(entry("ThisNameIsWayTooLongForTheList", { latency_ms = 5 }), 53)
     assert.equals("ThisNameIsWayTo...", line:sub(9, 9 + 17))
   end)
+
+  it("keeps corrupt names on one line", function()
+    -- Persisted history is hand-editable; a newline in the name used to make
+    -- the list write fail with "'replacement string' item contains newlines".
+    local line = history.format_list_line(entry("alpha\nbeta", { latency_ms = 5 }), 53)
+    assert.not_matches("\n", line)
+    assert.matches("alpha beta", line)
+  end)
 end)
 
 describe("history list window navigation", function()
