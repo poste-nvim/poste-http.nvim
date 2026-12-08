@@ -2,8 +2,10 @@
 
 ## 1. Problem
 
-The 12 modules listed in `tests/http/zero_coverage_smoke_spec.lua:1-14` are
-too deeply bound to the Neovim GUI to be covered by pure unit tests:
+The GUI-coupled modules below were originally too deeply bound to the
+Neovim GUI to be covered by pure unit tests. The harness has since landed;
+each module now has a dedicated spec where listed, or is exercised through
+an integration spec.
 
 | Module | Path | Why it is bound |
 |------|------|----------|
@@ -20,8 +22,8 @@ too deeply bound to the Neovim GUI to be covered by pure unit tests:
 | `copy` | `lua/poste-http/http/copy.lua` | uses `vim.fn.setreg` |
 | `folding` | `lua/poste-http/http/folding.lua` | registers `foldexpr` |
 
-The existing `mock_nvim.lua` (`tests/helpers/mock_nvim.lua`) provides stubs
-for the Neovim API, but:
+The pre-harness `mock_nvim.lua` (`tests/helpers/mock_nvim.lua`) provides
+stubs for the Neovim API, but:
 
 - stub functions only record calls; no real state is maintained (buffer
   contents, window tree, option values, …)

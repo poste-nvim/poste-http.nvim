@@ -958,11 +958,10 @@ OPTIONS ~
                              after a whole-window resize
     log_file                 append-only debug log; "" disables
     timeout                  per-request curl timeout in ms
-    default_view             tab shown first: body, request,
+    default_view             tab shown first: body, request, verbose,
+                             messages, assertions, script_logs, errors
     body_preview_lines       lines kept inline when a large body is saved
                              to the response cache (minimum 1)
-                             verbose, messages, assertions,
-                             script_logs, errors
     response_cache_dir       large body/image response cache
     image_url_cache_ttl_seconds  URL image cache lifetime
     history_file             persisted history path
