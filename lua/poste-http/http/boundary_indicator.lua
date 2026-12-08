@@ -101,7 +101,14 @@ local function update(buf, cursor)
   local total = vim.api.nvim_buf_line_count(buf)
   if total == 0 then return end
   local start, stop = find_block(buf, cursor)
-  if not start then clear_all(_prev_buf); return end
+  if not start then
+    -- The cursor moved off every request block (blank separator or trailing
+    -- prose). Clearing only _prev_buf left the rectangle painted in `buf`;
+    -- that buffer may be the one just left, so clear both.
+    clear_all(_prev_buf)
+    clear_all(buf)
+    return
+  end
   apply_range(buf, start - 1, stop - 1)
 end
 

@@ -142,4 +142,16 @@ describe("boundary_indicator boundary_style", function()
     assert.is_true(count_extmarks(function() boundary.refresh(buf, 1) end) > 0,
       "clear must invalidate the paint memo")
   end)
+
+  it("clears the current buffer when the cursor leaves every block", function()
+    vim.api.nvim_buf_set_lines(buf, -1, -1, false, {
+      "", "", "", "### b", "GET https://y.dev/api",
+    })
+    boundary.refresh(buf, 1)
+    assert.is_true(#marks(buf) > 0)
+
+    boundary.refresh(buf, 5)
+
+    assert.equals(0, #marks(buf), "blank lines after a block belong to no block")
+  end)
 end)
