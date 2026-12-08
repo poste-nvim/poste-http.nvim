@@ -924,6 +924,7 @@ Full options and their defaults:
         log_file = vim.fn.stdpath("cache") .. "/poste.log",
         timeout = 30000,                -- ms, curl + dependencies
         default_view = "body",          -- first response tab
+        body_preview_lines = 20,        -- inline preview budget for large bodies
         response_cache_dir = vim.fn.stdpath("cache") .. "/poste_res",
         image_url_cache_ttl_seconds = 3600,
         history_file = vim.fn.stdpath("data")
@@ -958,6 +959,8 @@ OPTIONS ~
     log_file                 append-only debug log; "" disables
     timeout                  per-request curl timeout in ms
     default_view             tab shown first: body, request,
+    body_preview_lines       lines kept inline when a large body is saved
+                             to the response cache (minimum 1)
                              verbose, messages, assertions,
                              script_logs, errors
     response_cache_dir       large body/image response cache
