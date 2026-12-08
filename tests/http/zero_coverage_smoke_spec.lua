@@ -59,6 +59,30 @@ describe("zero-coverage smoke specs", function()
       assert.equals("b", pending.body)
       assert.is_truthy(pending.timestamp)
     end)
+
+    it("fills metadata without trusting a malformed response container", function()
+      local response = {
+        protocol = "http",
+        status = 200,
+        ok = true,
+        metadata = "legacy",
+      }
+      request_meta.enrich_response(response, {
+        method = "GET",
+        url = "https://x",
+        headers_str = "A: 1",
+        body = "b",
+        name = "named",
+        env = "dev",
+        timestamp = "t",
+      }, "named")
+
+      assert.is_table(response.metadata)
+      assert.equals("GET", response.metadata.method)
+      assert.equals("A: 1", response.metadata.request_headers)
+      assert.equals("named", response.metadata.name)
+      assert.equals("https://x", response.url)
+    end)
   end)
 
   ---------------------------------------------------------------------------

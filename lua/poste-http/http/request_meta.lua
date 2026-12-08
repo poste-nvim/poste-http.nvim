@@ -36,6 +36,13 @@ function M.pending(opts)
   }
 end
 
+local function metadata_for(response)
+  if type(response.metadata) ~= "table" then
+    response.metadata = {}
+  end
+  return response.metadata
+end
+
 --- Fill the response's request-side metadata for consumers that render the
 --- Request/Verbose tabs. Missing values come from the request-time snapshot,
 --- never from the response's arrival time.
@@ -45,8 +52,11 @@ end
 --- @return table
 function M.enrich_response(response, pending, request_name)
   if type(response) ~= "table" then return response end
-  if pending then
-    response.metadata = response.metadata or {}
+  if response.metadata ~= nil and type(response.metadata) ~= "table" then
+    response.metadata = nil
+  end
+  local metadata = metadata_for(response)
+  if type(pending) == "table" then
     -- Response metadata wins; the request snapshot only fills what the
     -- executor left blank.
     local inherited = {
@@ -57,24 +67,21 @@ function M.enrich_response(response, pending, request_name)
       { target = "name", source = "name" },
     }
     for _, field in ipairs(inherited) do
-      if not response.metadata[field.target] then
-        response.metadata[field.target] = pending[field.source] or ""
+      if not metadata[field.target] then
+        metadata[field.target] = pending[field.source] or ""
       end
     end
-    if not response.metadata.method or response.metadata.method == "" then
-      response.metadata.method = pending.method or ""
+    if not metadata.method or metadata.method == "" then
+      metadata.method = pending.method or ""
     end
   end
-  if request_name ~= nil and (not response.metadata or not response.metadata.name
-    or response.metadata.name == "") then
-    response.metadata = response.metadata or {}
-    response.metadata.name = request_name
+  if request_name ~= nil and (not metadata.name or metadata.name == "") then
+    metadata.name = request_name
   end
   if response.error then
-    response.metadata = response.metadata or {}
-    response.metadata.error = response.metadata.error or response.error
+    metadata.error = metadata.error or response.error
   end
-  if response.url == "" and pending then
+  if (response.url == nil or response.url == "") and type(pending) == "table" then
     response.url = pending.url or ""
   end
   if request_name ~= nil then
@@ -88,7 +95,9 @@ end
 --- @param pending table|nil
 function M.enrich_chain(items, pending)
   for _, item in ipairs(items or {}) do
-    M.enrich_response(item.response, pending, item.name)
+    if type(item) == "table" then
+      M.enrich_response(item.response, pending, item.name)
+    end
   end
 end
 

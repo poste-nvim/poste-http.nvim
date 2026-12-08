@@ -272,9 +272,9 @@ local function finalize_response(response, ctx, request_name, assertion_code, sc
   -- Executor failures are the only transport errors here. Protocol semantics
   -- differ: gRPC OK is status 0, so a bare `status == 0` check rejected every
   -- successful gRPC call. The stamped `ok` flag already owns that distinction.
-  local transport_error = response.error ~= nil or response.protocol == "error"
-  if transport_error then
-    local reason = response.metadata and (response.metadata.error or response.status_text)
+  if response_mod.is_transport_error(response) then
+    local metadata = type(response.metadata) == "table" and response.metadata or nil
+    local reason = metadata and (metadata.error or response.status_text)
       or response.status_text or response.error or "request failed"
     notify("request failed: " .. tostring(reason), vim.log.levels.ERROR)
   end
