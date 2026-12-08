@@ -106,12 +106,9 @@ function M.extract_request_names(content)
   local requests = {}
   local lines = vim.split(content, "\n", { plain = true })
   for i, line in ipairs(lines) do
-    local name = line:match("^%s*###%s+(%S.*)$")
+    local name = require("poste-http.http.block_boundary").request_name(line)
     if name then
-      name = vim.trim(name)
-      if name ~= "" then
-        table.insert(requests, { name = name, line = i })
-      end
+      table.insert(requests, { name = name, line = i })
     end
   end
   return requests

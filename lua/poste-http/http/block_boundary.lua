@@ -67,6 +67,17 @@ function M.block_end(lines, start)
   return n
 end
 
+--- Name carried by a `###` separator line: everything after the three
+--- hashes, trimmed. The grammar's separator token is exactly `###`, so
+--- `###foo` and `### foo` both name the block `foo`.
+--- @param line string|nil
+--- @return string|nil
+function M.request_name(line)
+  if not M.is_separator(line) then return nil end
+  local name = vim.trim(line:match("^%s*###(.*)") or "")
+  return name ~= "" and name or nil
+end
+
 --- Named request blocks in content: `### name` headers only, each range
 --- ending before the next `###` line (named or bare).
 --- @param content string|nil
@@ -75,7 +86,7 @@ function M.collect_named_blocks(content)
   local lines = vim.split(content or "", "\n", { plain = true })
   local blocks = {}
   for i, line in ipairs(lines) do
-    local name = line:match("^%s*###%s+(%S.*)$")
+    local name = M.request_name(line)
     if name then
       local end_line = #lines
       for j = i + 1, #lines do
@@ -84,7 +95,7 @@ function M.collect_named_blocks(content)
           break
         end
       end
-      blocks[#blocks + 1] = { name = vim.trim(name), start_line = i, end_line = end_line }
+      blocks[#blocks + 1] = { name = name, start_line = i, end_line = end_line }
     end
   end
   return blocks

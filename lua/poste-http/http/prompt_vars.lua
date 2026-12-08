@@ -28,8 +28,7 @@ function M.handle_prompt_variables(buf, cursor_line, content, file, env_name, on
 
   local lines = vim.split(content, "\n", { plain = true })
   local header_line = lines[start_line] or ""
-  local request_name = header_line:match("^%s*###%s+(%S.*)$")
-  request_name = request_name and vim.trim(request_name) or ""
+  local request_name = require("poste-http.http.block_boundary").request_name(header_line) or ""
 
   local result = {}
   local idx = 1
