@@ -147,6 +147,22 @@ describe("non-string input tolerance", function()
   end)
 end)
 
+describe("format.util bounded line splitting", function()
+  it("counts lines using split_lines' empty-input and trailing-newline rules", function()
+    assert.equals(0, fmt_util.count_lines(""))
+    assert.equals(1, fmt_util.count_lines("one"))
+    assert.equals(2, fmt_util.count_lines("a\nb\n"))
+    assert.same({ "a", "b" }, fmt_util.split_lines("a\nb\n"))
+  end)
+
+  it("stops splitting after the requested preview window", function()
+    local body = table.concat({ "1", "2", "3", "4" }, "\n")
+    assert.same({ "1", "2" }, fmt_util.split_lines(body, 2))
+    assert.same({ "1", "2", "3", "4" }, fmt_util.split_lines(body, 0),
+      "zero means unlimited; preview callers floor the budget at one")
+  end)
+end)
+
 describe("format.util.generated_filename", function()
   -- One builder for the three save paths (body view, verbose view,
   -- attachment fallback); the monotonic clock gives sub-second precision so
@@ -201,6 +217,13 @@ describe("format.util.save_body_to_file", function()
     local lines = fmt_util.save_body_to_file("a\nb\nc", "text/plain", {})
     assert.equals("a", lines[1])
     assert.matches("2 more lines", table.concat(lines, "\n"))
+  end)
+
+  it("reports trailing-newline counts without rendering a phantom line", function()
+    state.config.body_preview_lines = 1
+    local lines = fmt_util.save_body_to_file("a\nb\n", "text/plain", {})
+    assert.equals("a", lines[1])
+    assert.matches("1 more lines", table.concat(lines, "\n"))
   end)
 end)
 

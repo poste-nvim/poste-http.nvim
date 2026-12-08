@@ -3,13 +3,21 @@ local state = require("poste-http.state")
 
 local M = {}
 
+--- Split a body into lines, optionally stopping after `limit` lines.
+---
+--- Large-response previews only render a handful of lines but used to split
+--- the whole body first, allocating one string per line for a payload that
+--- may be many MB. `limit` must count the same way `#split_lines(body)` does
+--- (empty input has zero lines; "a\nb\n" has two, not three).
 --- @param str any
+--- @param limit integer|nil  maximum number of lines to return
 --- @return string[]
-function M.split_lines(str)
+function M.split_lines(str, limit)
   if type(str) ~= "string" or str == "" then return {} end
   local lines = {}
   local idx = 1
   while idx <= #str do
+    if limit and limit > 0 and #lines >= limit then break end
     local next_idx = str:find("\n", idx)
     if not next_idx then
       table.insert(lines, str:sub(idx))
@@ -19,6 +27,22 @@ function M.split_lines(str)
     idx = next_idx + 1
   end
   return lines
+end
+
+--- Count lines with split_lines' contract, without building the line array.
+--- @param str string
+--- @return integer
+function M.count_lines(str)
+  if type(str) ~= "string" or str == "" then return 0 end
+  local count = 0
+  local idx = 1
+  while idx <= #str do
+    count = count + 1
+    local next_idx = str:find("\n", idx, true)
+    if not next_idx then break end
+    idx = next_idx + 1
+  end
+  return count
 end
 
 --- Human-readable byte size, e.g. "1.5 KB".
@@ -88,13 +112,14 @@ function M.save_body_to_file(body, content_type, r)
   r.metadata.file_path = tmp_file
   r.metadata.file_size = #body
   r.metadata.file_content_type = content_type
-  local lines = M.split_lines(body)
+  local total_lines = M.count_lines(body)
   local truncated = {}
-  local preview_count = math.min(preview_lines, #lines)
-  for i = 1, preview_count do
-    table.insert(truncated, lines[i])
+  local preview_count = math.min(preview_lines, total_lines)
+  local lines = M.split_lines(body, preview_count)
+  for _, line in ipairs(lines) do
+    table.insert(truncated, line)
   end
-  local remaining = #lines - preview_count
+  local remaining = total_lines - preview_count
   table.insert(truncated, string.format("...  (%d more lines, %s total)", remaining, M.human_size(#body)))
   table.insert(truncated, string.format("  File:        %s", tmp_file))
   return truncated
