@@ -8,11 +8,6 @@ local fmt_util = require("poste-http.http.format.util")
 
 local M = {}
 
---- Try to pretty-print JSON body; return as-is if not JSON or if already formatted
-function M.pretty_body(body, content_type)
-  return fmt_util.pretty_body(body, content_type)
-end
-
 --- Format urlencoded form data (application/x-www-form-urlencoded) as key-value lines.
 function M.format_urlencoded_body(body)
   return fmt_util.format_urlencoded_body(body)
@@ -96,7 +91,7 @@ function M.format_body(r)
     end
   end
 
-  local body = M.pretty_body(r.body, r.content_type)
+  local body = fmt_util.pretty_body(r.body, r.content_type)
   local result = fmt_util.split_lines(body)
   r._cached_body = result
   return result

@@ -99,7 +99,7 @@ end
 -- Body formatting (re-exported from format/body.lua)
 ---------------------------------------------------------------------------
 function M.pretty_body(body, content_type)
-  return body_mod.pretty_body(body, content_type)
+  return fmt_util.pretty_body(body, content_type)
 end
 function M.format_body(r)
   return body_mod.format_body(r)
