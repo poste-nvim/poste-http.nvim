@@ -46,3 +46,36 @@ describe("format_file: separator names", function()
     assert.equals("### # heading\nGET /x\n", out)
   end)
 end)
+
+describe("format_file: body boundaries", function()
+  it("does not treat a blank line before the request as the body separator", function()
+    local out = format_file.format("### A\n\nGET /x\n")
+    assert.equals("### A\n\nGET /x\n", out)
+  end)
+
+  it("keeps body lines that look like comments or separators intact", function()
+    local src = table.concat({
+      "### A",
+      "POST /x",
+      "Content-Type: text/plain",
+      "",
+      "hello",
+      "### not-a-block",
+      "# not-a-comment",
+      "@not-a-var = x",
+      "world",
+      "",
+      "### B",
+      "GET /y",
+    }, "\n")
+    local out = format_file.format(src)
+    local body = out:match("\n\n(hello.-)\n\n### B")
+    assert.truthy(body, out)
+    for _, line in ipairs({
+      "hello", "### not-a-block", "# not-a-comment", "@not-a-var = x", "world",
+    }) do
+      assert.truthy(body:find(line, 1, true), "body line lost: " .. line)
+    end
+    assert.equals(out, format_file.format(out), "formatting must be idempotent")
+  end)
+end)

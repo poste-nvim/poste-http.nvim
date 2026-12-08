@@ -4,6 +4,7 @@ local M = {}
 -- escaping); this module used to carry a drifted copy that emitted raw
 -- control bytes and crashed on mixed-type keys.
 local format_util = require("poste-http.http.format.util")
+local block_boundary = require("poste-http.http.block_boundary")
 
 local function fix_json_commas(text)
   -- Insert missing commas before newlines followed by a key (")
@@ -64,24 +65,26 @@ function M.format(content)
   local lines = vim.split(content, "\n", { plain = true })
   local result = {}
   local i = 1
+  local in_body = false
+  local request_seen = false
 
   while i <= #lines do
     local line = lines[i]
     local trimmed = vim.trim(line)
 
-    if trimmed:match("^###") then
+    if not in_body and block_boundary.is_separator(line) then
       if #result > 0 and result[#result] ~= "" then
         table.insert(result, "")
       end
-      local name = trimmed:match("^###(.*)")
-      name = name and vim.trim(name) or ""
-      if name and name ~= "" then
+      local name = block_boundary.request_name(line)
+      if name then
         table.insert(result, "### " .. name)
       else
         table.insert(result, "###")
       end
+      request_seen = false
       i = i + 1
-    elseif trimmed:match("^@") then
+    elseif not in_body and trimmed:match("^@") then
       local name, value = trimmed:match("^@(%S+)%s*=%s*(.*)")
       if not name then
         name, value = trimmed:match("^@(%S+)%s+(.+)")
@@ -96,7 +99,7 @@ function M.format(content)
         table.insert(result, line)
       end
       i = i + 1
-    elseif trimmed:match("^[A-Z]+%s+%S") and not trimmed:match("^[%w%-]+%s*:") then
+    elseif not in_body and trimmed:match("^[A-Z]+%s+%S") and not trimmed:match("^[%w%-]+%s*:") then
       local method = trimmed:match("^(%S+)")
       local rest = trimmed:match("^%S+%s+(.+)")
       if method and rest then
@@ -104,8 +107,9 @@ function M.format(content)
       else
         table.insert(result, trimmed)
       end
+      request_seen = true
       i = i + 1
-    elseif trimmed:match("^[%w%-]+%s*:") and not trimmed:match("^###") then
+    elseif not in_body and trimmed:match("^[%w%-]+%s*:") and not block_boundary.is_separator(line) then
       local key, value = trimmed:match("^([^:]+):%s*(.*)")
       if key then
         table.insert(result, vim.trim(key) .. ": " .. vim.trim(value))
@@ -114,14 +118,21 @@ function M.format(content)
       end
       i = i + 1
     elseif trimmed == "" then
-      if #result > 0 and result[#result] ~= "" then
+      -- A blank line after the request line starts the body; inside it,
+      -- blank lines are payload and must survive verbatim.
+      if in_body then
+        table.insert(result, line)
+      elseif request_seen and #result > 0 and result[#result] ~= "" then
+        table.insert(result, "")
+        in_body = true
+      elseif #result > 0 and result[#result] ~= "" then
         table.insert(result, "")
       end
       i = i + 1
-    elseif trimmed:match("^#") then
+    elseif not in_body and trimmed:match("^#") then
       table.insert(result, line)
       i = i + 1
-    elseif trimmed:match("^[<>]%s+{%%") then
+    elseif not in_body and trimmed:match("^[<>]%s+{%%") then
       -- Ensure blank line before script block
       if #result > 0 and result[#result] ~= "" then
         table.insert(result, "")
@@ -138,24 +149,18 @@ function M.format(content)
       table.insert(result, table.concat(script_lines, "\n"))
     else
       local body_lines = {}
-      local _ = i
       while i <= #lines do
         local bl = lines[i]
-        local bt = vim.trim(bl)
-        -- Stop at new section markers (including pre/post script blocks)
-        if bt:match("^###") or bt:match("^@") or bt:match("^#") or bt:match("^[<>]%s+{%%") then
+        -- Body ends at a real block separator; everything before it is
+        -- payload, even when a line starts with `#`, `@` or `###`.
+        if block_boundary.is_separator(bl) then
           break
-        end
-        if bt:match("^[A-Z]+%s+%S") and not bt:match("^[%w%-]+%s*:") then
-          -- Request line starts a new section, but only if we've already
-          -- collected some body (to avoid false positive on first line)
-          if #body_lines > 0 then break end
         end
         table.insert(body_lines, bl)
         i = i + 1
       end
       local body = table.concat(body_lines, "\n")
-      body = body:gsub("^(\n*)", "")
+      body = body:gsub("^\n+", "")
       body = format_json_body(body)
       if body ~= "" then
         if #result > 0 and result[#result] ~= "" then
@@ -163,6 +168,7 @@ function M.format(content)
         end
         table.insert(result, body)
       end
+      in_body = false
     end
   end
 
