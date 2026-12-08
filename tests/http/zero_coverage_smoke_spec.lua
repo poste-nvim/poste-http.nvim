@@ -2,14 +2,16 @@
 --
 -- Covers the pure/testable exports of:
 --   nested_access, import_parser, import_openapi, import_swagger,
---   import_postman, format/multipart, md5, file_include, prompt_vars,
---   var_collector, format_file, constants
+--   import_postman, md5, file_include, prompt_vars, var_collector,
+--   format_file, constants
 -- GUI-coupled modules now covered by dedicated harness specs:
 --   highlights → tests/http/highlights_spec.lua
 --   commands  → tests/http/commands_spec.lua
 --   help      → tests/http/help_spec.lua
 --   script_snippet → tests/http/script_snippet_spec.lua
 --   lua_docs  → tests/http/lua_docs_spec.lua
+-- Multipart parsing has its own regression file:
+--   format/multipart → tests/http/format_multipart_spec.lua
 -- Remaining GUI-coupled modules (buffer_setup, outline, install, textobj,
 -- curl, copy, folding) are exercised via integration specs and
 -- existing dedicated tests (folding_spec, copy_spec, curl_exec_spec,
