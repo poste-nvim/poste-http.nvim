@@ -1,10 +1,20 @@
 local M = {}
 
-local function resolve_file_path(path, buf_dir)
+--- Resolve an include path against the buffer directory.
+---
+--- Shared with copy.lua's multipart -F export: both describe the same
+--- `< path` / `field=@path` anchoring rule, and two copies had already
+--- drifted on `~` expansion. Absolute paths pass through, `~` strings expand
+--- through vim.fn.expand (including `~user`), and relative paths anchor to
+--- buf_dir.
+--- @param path string|nil
+--- @param buf_dir string
+--- @return string|nil
+function M.resolve_file_path(path, buf_dir)
   if not path or path == "" then return nil end
   path = vim.trim(path)
   if path:sub(1, 1) == "~" then
-    return vim.fn.expand("~") .. path:sub(2)
+    return vim.fn.expand(path)
   elseif path:sub(1, 1) ~= "/" then
     return vim.fn.simplify(buf_dir .. "/" .. path)
   end
@@ -23,7 +33,7 @@ function M.expand_file_includes(content, buf_dir)
     local ref = line:match("^%s*<(%s+.+)$")
     if ref and not line:match("^%s*< %s*{%%") then
       local path = vim.trim(ref)
-      local resolved = resolve_file_path(path, buf_dir)
+      local resolved = M.resolve_file_path(path, buf_dir)
       if not resolved then
         return nil, "Invalid file path: " .. path
       end

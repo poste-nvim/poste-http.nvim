@@ -21,7 +21,7 @@ graphql/grpc/websocket services — with ready-made `.http` scenarios under
 
 CI runs on every PR: `luacheck --codes lua plugin ftplugin tests after
 queries` (zero warnings is the baseline — any new warning fails the build)
-plus the full test suite on Neovim 0.10 with the tree-sitter CLI installed.
+plus the full test suite on Neovim stable with the tree-sitter CLI installed.
 
 ## Ground rules
 

@@ -29,7 +29,7 @@ nvim --headless \
 | Lua unit | busted | `tests/run.sh` | `tests/*.lua` |
 | Contract | busted | `tests/run.sh` | `tests/contract/` |
 
-CI runs `tests/run.sh` on GitHub Actions (`.github/workflows/ci.yml`): tree-sitter CLI, Neovim 0.10, and plenary.nvim are provisioned automatically.
+CI runs `tests/run.sh` on GitHub Actions (`.github/workflows/ci.yml`): tree-sitter CLI, Neovim (stable and nightly), and plenary.nvim are provisioned automatically.
 
 ## Lua Tests
 

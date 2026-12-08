@@ -82,17 +82,7 @@ local function collect_vars(buf, block_start_line, block_lines)
   return var_map
 end
 
---- Resolve a relative file path against the buffer directory.
-local function resolve_file_path(path, buf_dir)
-  if not path or path == "" then return nil end
-  path = vim.trim(path)
-  if path:sub(1, 1) == "~" then
-    return vim.fn.expand("~") .. path:sub(2)
-  elseif path:sub(1, 1) ~= "/" then
-    return vim.fn.simplify(buf_dir .. "/" .. path)
-  end
-  return path
-end
+local file_include = require("poste-http.http.file_include")
 
 --- Build -F flags from multipart/form-data body lines (before resolution).
 --- raw_lines: body lines from the .http file (unresolved)
@@ -108,7 +98,7 @@ local function build_multipart_flags(raw_lines, boundary, buf_dir, var_map)
   local function flush_part()
     if not current_name then return end
     if file_path then
-      local resolved = resolve_file_path(file_path, buf_dir)
+      local resolved = file_include.resolve_file_path(file_path, buf_dir)
       if resolved then
         table.insert(flags, "-F " .. util.shell_escape(current_name .. "=@" .. resolved))
       end

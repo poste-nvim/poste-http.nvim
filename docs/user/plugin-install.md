@@ -81,7 +81,7 @@ require("poste-http").setup({
 
 ## Requirements
 
-- Neovim 0.10 or later
+- Neovim 0.11 or later (the bundled tree-sitter parsers use ABI 14)
 - `curl` available in PATH
 - C compiler (`cc` or `gcc`) — for tree-sitter parser compilation
 - [snacks.nvim](https://github.com/folke/snacks.nvim) — used for the prompt/picker UI (variable selectors, environment switching, etc.)

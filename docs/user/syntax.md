@@ -307,10 +307,9 @@ env.*                      — Read current env.json config (nearest file upward
 > ./scripts/validate.lua
 ```
 
-> **Note**: the `> ./path.lua` spelling PARSES and highlights (grammar +
-> `PosteExternalScript`), but the assertion side does not execute external
-> scripts yet — see the implementation-status table at the end of this
-> document. Pre-request external scripts (`< ./path.lua`) DO execute.
+> **Note**: `> ./path.lua` external assertion scripts execute just like
+> `< ./path.lua` pre-request scripts. Relative paths resolve against the
+> `.http` file's directory.
 
 **Rules**:
 - Starts with `>` (must be at beginning of line)
@@ -712,7 +711,7 @@ themed in `http/highlights.lua`). Last verified against the code: 2026-09-05.
 | `< {% %}` pre-script | ✅ | ✅ | ✅ |
 | `< ./path.lua` external script | ✅ | ❌ | ✅ |
 | `> {% %}` assertion | ✅ | ✅ | ✅ |
-| `> ./path.lua` external assertion | ❌ | ❌ | ✅ |
+| `> ./path.lua` external assertion | ✅ | ❌ | ✅ |
 | `<<name` variable prompt | ✅ | ✅ | ✅ |
 | `import` / `run` file refs | ✅ | ✅ | ✅ |
 | `SCRIPT` orchestration | ✅ | ✅ | ✅ |

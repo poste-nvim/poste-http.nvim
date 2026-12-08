@@ -40,6 +40,28 @@ describe("expand_file_includes", function()
     assert.equals("hello from rel", out)
   end)
 
+  it("expands ~ paths without leaving the home marker in the open path", function()
+    local home = vim.fn.expand("~")
+    local path = home .. "/.poste-http-file-include-spec"
+    vim.fn.writefile({ "home body" }, path, "b")
+    local out, err = file_include.expand_file_includes("< ~/.poste-http-file-include-spec", tmp)
+    os.remove(path)
+    assert.is_nil(err)
+    assert.equals("home body", out)
+  end)
+
+  it("resolves ~user without rewriting it as the current user's home", function()
+    local user = vim.fn.expand("~" .. vim.env.USER)
+    assert.equals(user .. "/body.json",
+      file_include.resolve_file_path("~" .. vim.env.USER .. "/body.json", tmp))
+  end)
+
+  it("exposes the same resolver to copy/multipart callers", function()
+    assert.equals(tmp .. "/sub/file.txt", file_include.resolve_file_path("./sub/file.txt", tmp))
+    assert.equals("/abs/file.txt", file_include.resolve_file_path("/abs/file.txt", tmp))
+    assert.is_nil(file_include.resolve_file_path("", tmp))
+  end)
+
   it("errors on a missing file instead of sending a literal < path line", function()
     local out, err = file_include.expand_file_includes("< " .. tmp .. "/nope.txt", tmp)
     assert.is_nil(out)
