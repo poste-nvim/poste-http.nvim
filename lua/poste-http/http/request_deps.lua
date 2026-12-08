@@ -8,6 +8,7 @@ local vars = require("poste-http.http.vars")
 local nested_access = require("poste-http.http.nested_access")
 local global_headers = require("poste-http.http.global_headers")
 local response_mod = require("poste-http.http.response")
+local block_boundary = require("poste-http.http.block_boundary")
 local _import_mod = nil
 local _cache_mod = nil
 local function get_import_mod()
@@ -329,7 +330,7 @@ end
 --- file starts with a block.
 local function file_var_end_line(all_lines)
   for i, l in ipairs(all_lines) do
-    if l:match("^%s*###") then return i - 1 end
+    if block_boundary.is_separator(l) then return i - 1 end
   end
   return 0
 end
@@ -420,7 +421,7 @@ local function execute_deps_for_block(opts)
             local import_start = resolved.line
             local import_end = #file_content
             for j = import_start + 1, #file_content do
-              if file_content[j]:match("^%s*###") then
+              if block_boundary.is_separator(file_content[j]) then
                 import_end = j - 1
                 break
               end
@@ -644,7 +645,7 @@ resolve_content_dependencies_impl = function(buf, file_path, env_name, content, 
   local lines = vim.split(content, "\n", { plain = true })
   local block_end = #lines
   for i = block_line + 1, #lines do
-    if lines[i]:match("^%s*###") then
+    if block_boundary.is_separator(lines[i]) then
       block_end = i - 1
       break
     end

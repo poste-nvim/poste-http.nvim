@@ -1,4 +1,5 @@
 local state = require("poste-http.state")
+local block_boundary = require("poste-http.http.block_boundary")
 local context_detector = require("poste-http.http.context_detector")
 local data = require("poste-http.http.data")
 local lua_docs = require("poste-http.http.lua_docs")
@@ -99,7 +100,7 @@ function M.jump_next()
   local total = vim.fn.line("$")
   for i = line + 1, total do
     local text = vim.fn.getline(i)
-    if text:match("^%s*###") then
+    if block_boundary.is_separator(text) then
       vim.api.nvim_win_set_cursor(0, { i, 0 })
       return
     end
@@ -111,7 +112,7 @@ function M.jump_prev()
   local line = vim.fn.line(".")
   for i = line - 1, 1, -1 do
     local text = vim.fn.getline(i)
-    if text:match("^%s*###") then
+    if block_boundary.is_separator(text) then
       vim.api.nvim_win_set_cursor(0, { i, 0 })
       return
     end

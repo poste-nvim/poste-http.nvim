@@ -1,4 +1,5 @@
 local util = require("poste-http.util")
+local block_boundary = require("poste-http.http.block_boundary")
 local vars = require("poste-http.http.vars")
 local cache = require("poste-http.http.cache")
 local state = require("poste-http.state")
@@ -36,7 +37,7 @@ end
 
 local function find_first_block_line(lines)
   for i, line in ipairs(lines) do
-    if line:match("^%s*###") then return i end
+    if block_boundary.is_separator(line) then return i end
   end
   return nil
 end

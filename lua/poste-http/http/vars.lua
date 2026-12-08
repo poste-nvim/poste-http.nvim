@@ -1,6 +1,7 @@
 local M = {}
 local state = require("poste-http.state")
 local util = require("poste-http.util")
+local block_boundary = require("poste-http.http.block_boundary")
 
 local VarResolver = {}
 VarResolver.__index = VarResolver
@@ -204,7 +205,7 @@ end
 function M.collect_file_vars(lines)
   local first_block_line = nil
   for i, line in ipairs(lines) do
-    if line:match("^%s*###") then
+    if block_boundary.is_separator(line) then
       first_block_line = i
       break
     end
