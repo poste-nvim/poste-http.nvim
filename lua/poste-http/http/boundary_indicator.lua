@@ -149,8 +149,4 @@ function M.toggle()
   end
 end
 
-vim.api.nvim_create_user_command("PosteHttpBoundary", function()
-  require("poste-http.http.boundary_indicator").toggle()
-end, { desc = "Toggle HTTP request block boundary highlight" })
-
 return M

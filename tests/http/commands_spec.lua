@@ -23,7 +23,7 @@ describe("commands", function()
       "PosteHttpCmpStatus", "PosteHttpCmpProfile",
       "PosteHttpSymbols", "PosteHttpOutline", "PosteHttpFormat", "PosteHttpHistory",
       "PosteHttpHistoryClear", "PosteHttpClearCache", "PosteHttpTSInspect",
-      "PosteHttpBuildParsers",
+      "PosteHttpBuildParsers", "PosteHttpBoundary",
     }
 
     for _, name in ipairs(expected) do

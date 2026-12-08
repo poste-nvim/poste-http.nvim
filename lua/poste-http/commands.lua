@@ -184,6 +184,13 @@ local commands = {
     opts = { desc = "Inspect tree-sitter parse tree for current buffer" },
   },
   {
+    name = "PosteHttpBoundary",
+    handler = function()
+      require("poste-http.http.boundary_indicator").toggle()
+    end,
+    opts = { desc = "Toggle HTTP request block boundary highlight" },
+  },
+  {
     -- health.lua / install.lua direct users here when a parser is missing or
     -- stale; the command registration used to be missing, so the guidance
     -- named a command that did not exist.
