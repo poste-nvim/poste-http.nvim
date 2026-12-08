@@ -356,25 +356,17 @@ end
 --- @return table  { name = true, ... }
 function M.collect_script_set_vars(buf, cursor_line)
   local cache = M.get_buffer_cache(buf)
-  local first_head = nil
-  for i = 1, #cache.line_type do
-    if cache.line_type[i] == "head" then
-      first_head = i
-      break
-    end
-  end
-  local file_head_end = (first_head and first_head - 1) or #cache.line_type
-
   local block = M.get_block_at_line(buf, cursor_line)
-  local scan_end = file_head_end
-  if block then
-    scan_end = math.max(scan_end, block.end_line)
-  end
+  if not block then return {} end
 
+  -- `request.variables.set()` in a pre-script only feeds the block it runs
+  -- in (run.lua extracts pre-scripts from that block's range). Completion
+  -- used to scan every block before the cursor, advertising names that were
+  -- never set for the request being edited.
   local set_vars = {}
-  local lines = vim.api.nvim_buf_get_lines(buf, 0, scan_end, false)
+  local lines = vim.api.nvim_buf_get_lines(buf, block.start_line - 1, block.end_line, false)
   for i, line in ipairs(lines) do
-    local line_num = i
+    local line_num = block.start_line + i - 1
     local lt = cache.line_type[line_num]
     if lt == "pre_script" then
       for _, name in line:gmatch("request%.variables%.set%((['\"])([%w_]+)%1") do

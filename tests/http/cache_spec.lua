@@ -681,3 +681,31 @@ describe("collect_script_local_vars (2026-10-28 round)", function()
     assert.falsy(names["end"])
   end)
 end)
+
+describe("collect_script_set_vars", function()
+  it("only advertises request.variables.set names from the current block", function()
+    local buf = create_buf({
+      "### A",
+      '< {% request.variables.set("one", 1) %}',
+      "GET /a",
+      "",
+      "### B",
+      '< {% request.variables.set("two", 2) %}',
+      "GET /b",
+    })
+    local vars = cache.collect_script_set_vars(buf, 7)
+    assert.is_true(vars.two)
+    assert.is_nil(vars.one, "a previous block's pre-script does not run for this request")
+  end)
+
+  it("returns no script-set names when the cursor is outside every block", function()
+    local buf = create_buf({
+      '< {% request.variables.set("global", 1) %}',
+      "",
+      "### A",
+      "GET /a",
+    })
+    local vars = cache.collect_script_set_vars(buf, 1)
+    assert.equals(0, vim.tbl_count(vars))
+  end)
+end)
