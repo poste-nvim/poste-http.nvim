@@ -276,4 +276,13 @@ describe("state.with_exec_context", function()
     end, "boom")
     assert.equals("outer.http", state._exec_context.file)
   end)
+
+  it("returns every value from the callback", function()
+    local a, b, c = state.with_exec_context({ file = "inner.http", line = 9 }, function()
+      return 1, 2, 3
+    end)
+    assert.equals(1, a)
+    assert.equals(2, b)
+    assert.equals(3, c)
+  end)
 end)

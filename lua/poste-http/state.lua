@@ -129,12 +129,12 @@ M._exec_context = nil
 function M.with_exec_context(context, fn)
   local saved = M._exec_context
   M._exec_context = context
-  local ok, result = pcall(fn)
+  local results = { pcall(fn) }
   M._exec_context = saved
-  if not ok then
-    error(result, 0)
+  if not results[1] then
+    error(results[2], 0)
   end
-  return result
+  return unpack(results, 2)
 end
 
 M._json = {
