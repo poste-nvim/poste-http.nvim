@@ -73,9 +73,10 @@ function M.format(content)
       if #result > 0 and result[#result] ~= "" then
         table.insert(result, "")
       end
-      local name = trimmed:match("^###%s*(.*)")
+      local name = trimmed:match("^###(.*)")
+      name = name and vim.trim(name) or ""
       if name and name ~= "" then
-        table.insert(result, "### " .. vim.trim(name))
+        table.insert(result, "### " .. name)
       else
         table.insert(result, "###")
       end

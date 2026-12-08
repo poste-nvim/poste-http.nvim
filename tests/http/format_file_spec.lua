@@ -37,3 +37,12 @@ describe("format_file: non-finite numbers", function()
     assert.falsy(out:match("inf"), out)
   end)
 end)
+
+describe("format_file: separator names", function()
+  it("keeps extra hashes in the request name", function()
+    -- The grammar takes exactly ### as the separator and the rest as the
+    -- name; dropping the fourth hash renamed the request and broke refs.
+    local out = format_file.format("#### heading\nGET /x\n")
+    assert.equals("### # heading\nGET /x\n", out)
+  end)
+end)
