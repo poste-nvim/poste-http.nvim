@@ -123,9 +123,7 @@ function M.condense_multipart_body(body, content_type)
         table.insert(result, text.truncate(body_str, 500, { ellipsis = "…" })
           .. "\n... [truncated, " .. #body_str .. " bytes]")
       else
-        for l in body_str:gmatch("[^\r\n]+") do
-          table.insert(result, l)
-        end
+        table.insert(result, (body_str:gsub("\r\n", "\n"):gsub("^\n", "")))
       end
     else
       table.insert(result, raw)

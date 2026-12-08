@@ -42,6 +42,23 @@ describe("condense_multipart_body long text parts", function()
     -- codepoint must still decode after the truncation.
     assert.matches("中…\n%.%.%. %[truncated, %d+ bytes%]", out)
   end)
+
+  it("preserves blank lines inside a text part", function()
+    local ct = "multipart/form-data; boundary=B"
+    local body = table.concat({
+      "--B",
+      'Content-Disposition: form-data; name="text"',
+      "",
+      "line1",
+      "",
+      "line3",
+      "--B--",
+    }, "\r\n")
+
+    local out = multipart.condense_multipart_body(body, ct)
+    assert.is_truthy(out:find("\nline1\n\nline3\n", 1, true),
+      "blank line in the part body must survive condensing")
+  end)
 end)
 
 describe("strip_request_preamble with CRLF content", function()
