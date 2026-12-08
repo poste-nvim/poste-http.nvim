@@ -698,14 +698,21 @@ describe("collect_script_set_vars", function()
     assert.is_nil(vars.one, "a previous block's pre-script does not run for this request")
   end)
 
-  it("returns no script-set names when the cursor is outside every block", function()
+  it("keeps file-level pre-script variables visible in every block", function()
     local buf = create_buf({
       '< {% request.variables.set("global", 1) %}',
       "",
       "### A",
+      '< {% request.variables.set("one", 1) %}',
       "GET /a",
+      "",
+      "### B",
+      '< {% request.variables.set("two", 2) %}',
+      "GET /b",
     })
-    local vars = cache.collect_script_set_vars(buf, 1)
-    assert.equals(0, vim.tbl_count(vars))
+    local vars = cache.collect_script_set_vars(buf, 9)
+    assert.is_true(vars.global)
+    assert.is_true(vars.two)
+    assert.is_nil(vars.one)
   end)
 end)

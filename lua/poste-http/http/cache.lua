@@ -356,19 +356,39 @@ end
 --- @return table  { name = true, ... }
 function M.collect_script_set_vars(buf, cursor_line)
   local cache = M.get_buffer_cache(buf)
+  local first_head = nil
+  for i = 1, #cache.line_type do
+    if cache.line_type[i] == "head" then
+      first_head = i
+      break
+    end
+  end
+  local file_head_end = (first_head and first_head - 1) or #cache.line_type
+
   local block = M.get_block_at_line(buf, cursor_line)
-  if not block then return {} end
 
   -- `request.variables.set()` in a pre-script only feeds the block it runs
-  -- in (run.lua extracts pre-scripts from that block's range). Completion
-  -- used to scan every block before the cursor, advertising names that were
-  -- never set for the request being edited.
+  -- in, plus the file-level pre-script. Completion used to scan every block
+  -- before the cursor, advertising names that were never set for the request
+  -- being edited.
+  local scan_start = 1
+  local scan_end = file_head_end
+  if block then
+    scan_start = math.min(scan_start, block.start_line)
+    scan_end = math.max(scan_end, block.end_line)
+  else
+    scan_end = file_head_end
+    if scan_end < 1 then return {} end
+  end
+
   local set_vars = {}
-  local lines = vim.api.nvim_buf_get_lines(buf, block.start_line - 1, block.end_line, false)
+  local lines = vim.api.nvim_buf_get_lines(buf, scan_start - 1, scan_end, false)
   for i, line in ipairs(lines) do
-    local line_num = block.start_line + i - 1
+    local line_num = scan_start + i - 1
     local lt = cache.line_type[line_num]
-    if lt == "pre_script" then
+    local in_scope = line_num <= file_head_end
+      or (block and line_num >= block.start_line and line_num <= block.end_line)
+    if lt == "pre_script" and in_scope then
       for _, name in line:gmatch("request%.variables%.set%((['\"])([%w_]+)%1") do
         set_vars[name] = true
       end
