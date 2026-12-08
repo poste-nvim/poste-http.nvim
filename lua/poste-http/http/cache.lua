@@ -239,14 +239,14 @@ function M.get_buffer_cache(buf)
         else
           t = "body"
         end
-      elseif line:match("^[A-Z]+%s+%S") then
+      elseif line:match("^%s*[A-Z]+%s+%S") then
         if not request_found_in_block then
           t = "request"
           request_found_in_block = true
         else
           t = "body"
         end
-      elseif line:match("^[%w%-]+%s*:") then
+      elseif line:match("^%s*[%w%-]+%s*:") then
         t = "header"
       elseif line:lower():match("^run%s+") then
         t = "run"
@@ -326,9 +326,20 @@ function M.collect_script_local_vars(buf, cursor_line)
       -- harvested "debug"/"here" as completion candidates).
       local after_local = line:match("^%s*local%s+(.*)")
       if after_local then
-        local names_part = after_local:match("^(.-)%s*=") or after_local
-        for name in names_part:gmatch("([%w_]+)") do
-          if name ~= "function" then
+        -- `local function f()` declares f, not an attribute list; without
+        -- this branch the generic name scan below returned `function` and
+        -- the `()` expression tail (`end` included).
+        local fn_name = after_local:match("^function%s+([%a_][%w_]*)")
+        if fn_name then
+          local_vars[fn_name] = true
+        else
+          -- The name list ends at the first `=` or comment delimiter. Lua
+          -- has no `--` or `--[[` inside an identifier list, so cutting
+          -- there keeps `local x -- explain` from completing "explain" /
+          -- the rest of the prose while still accepting `local a, b`.
+          local names_part = after_local:match("^(.-)%s*=") or after_local
+          names_part = names_part:match("^(.-)%s*%-%-") or names_part
+          for name in names_part:gmatch("([%a_][%w_]*)") do
             local_vars[name] = true
           end
         end

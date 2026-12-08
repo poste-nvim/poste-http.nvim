@@ -230,6 +230,18 @@ describe("cache query functions", function()
       assert.equals("body", cache.get_line_type(buf, 5), "POST after blank line should be body")
     end)
 
+    it('returns "request" and "header" for indented request lines', function()
+      local buf = create_buf({
+        "### Indented",
+        "  GET /users",
+        "  Content-Type: application/json",
+      })
+      assert.equals("request", cache.get_line_type(buf, 2),
+        "tree-sitter accepts leading whitespace before the method")
+      assert.equals("header", cache.get_line_type(buf, 3),
+        "an indented header must not fall through to body")
+    end)
+
     it('returns "header" for header lines', function()
       local buf = create_buf({
         "### Get",
@@ -634,5 +646,38 @@ describe("collect_script_local_vars (2026-10-28 round)", function()
     assert.truthy(names.real_var, "the real local declaration must be collected")
     assert.falsy(names.debug, "a 'local' inside a string literal must not leak")
     assert.falsy(names["here"])
+  end)
+
+  it("ignores comment words after a declaration", function()
+    local buf = create_buf({
+      "### Script",
+      "POST /x",
+      "< {%",
+      "local real_var = 1 -- explain the request here",
+      "local a, b -- pair of values",
+      "%}",
+    })
+    local names = cache.collect_script_local_vars(buf, 2)
+    assert.truthy(names.real_var)
+    assert.truthy(names.a)
+    assert.truthy(names.b)
+    assert.falsy(names.explain)
+    assert.falsy(names.request)
+    assert.falsy(names.here)
+    assert.falsy(names.pair)
+  end)
+
+  it("collects the declared name of a local function", function()
+    local buf = create_buf({
+      "### Script",
+      "POST /x",
+      "< {%",
+      "local function helper() end",
+      "%}",
+    })
+    local names = cache.collect_script_local_vars(buf, 2)
+    assert.truthy(names.helper)
+    assert.falsy(names["function"])
+    assert.falsy(names["end"])
   end)
 end)
