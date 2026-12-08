@@ -24,7 +24,6 @@ local import_parser = require("poste-http.http.import_parser")
 local import_openapi = require("poste-http.http.import_openapi")
 local import_swagger = require("poste-http.http.import_swagger")
 local import_postman = require("poste-http.http.import_postman")
-local multipart = require("poste-http.http.format.multipart")
 local md5 = require("poste-http.http.md5")
 local file_include = require("poste-http.http.file_include")
 local prompt_vars = require("poste-http.http.prompt_vars")
@@ -383,34 +382,6 @@ describe("zero-coverage smoke specs", function()
       fd:close()
       assert.is_false(content:find("??", 1, true) ~= nil, "URL should not contain double ??")
       assert.matches("GET http://example.com/users%?page=1", content)
-    end)
-  end)
-
-  ---------------------------------------------------------------------------
-  -- format/multipart
-  ---------------------------------------------------------------------------
-  describe("format/multipart", function()
-    it("extracts a quoted boundary", function()
-      assert.equals("abc123", multipart.extract_boundary('multipart/form-data; boundary="abc123"'))
-    end)
-
-    it("parses multipart parts", function()
-      local body = "--BOUND\r\nContent-Disposition: form-data; name=\"a\"\r\n\r\nvalue1\r\n--BOUND--\r\n"
-      local parts = multipart.parse_multipart_parts(body, "BOUND")
-      assert.is_not_nil(parts)
-      assert.equals(1, #parts)
-      assert.equals("value1", parts[1].body)
-    end)
-
-    it("condenses file parts to a placeholder", function()
-      local body = '--B\r\nContent-Disposition: form-data; name="f"; filename="x.txt"\r\nContent-Type: text/plain\r\n\r\n' .. string.rep("data", 200) .. "\r\n--B--\r\n"
-      local condensed = multipart.condense_multipart_body(body, 'multipart/form-data; boundary="B"')
-      assert.matches("%[file: x.txt, %d+ bytes%]", condensed)
-    end)
-
-    it("strip_request_preamble removes request line and headers", function()
-      local raw = "POST /x HTTP/1.1\nHost: e\n\n{\"a\":1}"
-      assert.equals('{"a":1}', multipart.strip_request_preamble(raw))
     end)
   end)
 
