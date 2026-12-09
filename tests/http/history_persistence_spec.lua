@@ -40,6 +40,29 @@ describe("history persistence", function()
     assert.equals("/tmp/user.http", state.http_history[1].source_file)
   end)
 
+  it("normalizes embedded newlines in persisted display strings", function()
+    local path = tmp_dir .. "/history.json"
+    local f = assert(io.open(path, "w"))
+    f:write(vim.json.encode({
+      {
+        id = 1,
+        name = "first\nsecond",
+        source_file = "/tmp/a\nb.http",
+        time = 0,
+        time_usec = 0,
+        response = { status = 200, body = "", metadata = { method = "GE\nT" } },
+      },
+    }))
+    f:close()
+
+    history.load()
+
+    local entry = state.http_history[1]
+    assert.equals("first second", entry.name)
+    assert.equals("/tmp/a b.http", entry.source_file)
+    assert.equals("GE T", entry.response.metadata.method)
+  end)
+
   it("restores the id counter to the max loaded id", function()
     history.add_entry("A", { status = 200, metadata = {} })
     history.add_entry("B", { status = 201, metadata = {} })

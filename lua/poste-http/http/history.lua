@@ -197,12 +197,29 @@ local function as_number(v)
   return n
 end
 
+--- Persisted display strings must stay one physical line: history rows and
+--- winbar labels are written through nvim_buf_set_lines / winbar strings,
+--- which cannot carry embedded newlines. Normalize once at the load boundary
+--- so every consumer does not need its own guard.
+--- @param v any
+--- @return string
+local function single_line(v)
+  if type(v) ~= "string" then return "" end
+  return (v:gsub("%c", " "))
+end
+
 --- @param m any
 --- @return table|nil
 local function sanitize_metadata(m)
   if type(m) ~= "table" then return nil end
   for _, k in ipairs(METADATA_STRING_FIELDS) do
-    if m[k] ~= nil and type(m[k]) ~= "string" then m[k] = nil end
+    if m[k] ~= nil then
+      if type(m[k]) ~= "string" then
+        m[k] = nil
+      else
+        m[k] = single_line(m[k])
+      end
+    end
   end
   if m.file_size ~= nil then m.file_size = as_number(m.file_size) end
   -- `frames` is the WebSocket transcript: the Messages view iterates it.
@@ -309,8 +326,8 @@ function M.load()
       -- #script_logs, assertions shape). A drifted field is dropped here —
       -- the entry keeps its name/time in the list — instead of raising
       -- mid-render in format_view / format_list_line.
-      if type(e.name) ~= "string" then e.name = "" end
-      if type(e.source_file) ~= "string" then e.source_file = "" end
+      e.name = single_line(e.name)
+      e.source_file = single_line(e.source_file)
       -- `time`/`time_usec` feed os.date and integer division: a string
       -- there raised "bad argument #2 to 'date'" on the very first row.
       if e.time ~= nil then e.time = as_number(e.time) end
