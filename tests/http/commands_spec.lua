@@ -81,6 +81,22 @@ describe("commands", function()
     end)
   end)
 
+  it("routes outline and symbols to their distinct handlers", function()
+    local toggled, shown = 0, 0
+    package.loaded["poste-http.http.outline"] = { toggle = function() toggled = toggled + 1 end }
+    package.loaded["poste-http.http.symbols"] = { show_symbols = function() shown = shown + 1 end }
+    package.loaded["poste-http.commands"] = nil
+    local commands = require("poste-http.commands")
+    commands.setup()
+    local cmds = harness.get_user_commands()
+    cmds.PosteHttpOutline.callback({ args = "", line1 = 0, line2 = 0, range = 0 })
+    cmds.PosteHttpSymbols.callback({ args = "", line1 = 0, line2 = 0, range = 0 })
+    package.loaded["poste-http.http.outline"] = nil
+    package.loaded["poste-http.http.symbols"] = nil
+    assert.equals(1, toggled, "PosteHttpOutline must toggle the outline sidebar")
+    assert.equals(1, shown, "PosteHttpSymbols must open the symbols picker")
+  end)
+
   it("never registers a command without the PosteHttp prefix", function()
     local commands = require("poste-http.commands")
     commands.setup()

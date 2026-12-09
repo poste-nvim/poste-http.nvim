@@ -852,7 +852,7 @@ All commands use the `PosteHttp` prefix.
     :PosteHttpEnv [name]     Show/switch environment
     :PosteHttpHistory        Show HTTP request history
     :PosteHttpHistoryClear   Wipe HTTP request history
-    :PosteHttpOutline        Request outline picker
+    :PosteHttpOutline        Toggle request outline sidebar
     :PosteHttpSymbols        Request symbol picker
     :PosteHttpFormat         Format the current .http buffer
     :PosteHttpImportResolve  Show import resolution status

@@ -22,7 +22,7 @@ function M.setup_buffer_keymaps(buf)
       require("poste-http.http.copy").copy_to_clipboard("+")
     end },
     { action = "toggle_outline", default = "gs", handler = function()
-      require("poste-http.http.symbols").show_symbols()
+      require("poste-http.http.outline").toggle()
     end },
     { action = "pick_env", default = "<leader>vv", handler = function()
       require("poste-http.http.env").pick_env()

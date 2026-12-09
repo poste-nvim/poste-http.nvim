@@ -1,6 +1,4 @@
 local state = require("poste-http.state")
-local completion = require("poste-http.http.completion")
-local symbols = require("poste-http.http.symbols")
 local notify = require("poste-http.ui.notify").notify
 local render = require("poste-http.ui.render")
 
@@ -112,30 +110,30 @@ local commands = {
   {
     name = "PosteHttpCmpStatus",
     handler = function()
-      notify(completion.status(), vim.log.levels.INFO)
+      notify(require("poste-http.http.completion").status(), vim.log.levels.INFO)
     end,
     opts = { desc = "Check poste completion status" },
   },
   {
     name = "PosteHttpCmpProfile",
     handler = function()
-      completion.profile()
+      require("poste-http.http.completion").profile()
     end,
     opts = { desc = "Profile poste completion performance" },
   },
   {
     name = "PosteHttpSymbols",
     handler = function()
-      symbols.show_symbols()
+      require("poste-http.http.symbols").show_symbols()
     end,
     opts = { desc = "Show symbol outline (all HTTP requests)" },
   },
   {
     name = "PosteHttpOutline",
     handler = function()
-      symbols.show_symbols()
+      require("poste-http.http.outline").toggle()
     end,
-    opts = { desc = "Show symbol picker (all HTTP requests)" },
+    opts = { desc = "Toggle the request outline sidebar" },
   },
   {
     name = "PosteHttpFormat",
