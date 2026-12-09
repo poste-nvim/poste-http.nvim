@@ -19,6 +19,21 @@ local function frame_data(f)
   return tostring(data)
 end
 
+--- Push one frame as display lines. A frame payload can carry newlines (a
+--- relayed HTTP request, a pretty-printed JSON frame); each physical line
+--- becomes its own buffer row, with continuation lines aligned under the
+--- payload so the arrow still reads as the frame marker.
+local function append_frame(lines, arrow, data)
+  local parts = vim.split(data, "\n", { plain = true })
+  -- "→"/"←" are 3 UTF-8 bytes but one display cell; align continuations by
+  -- display width, not by the byte length of the marker.
+  local cont = string.rep(" ", vim.fn.strdisplaywidth(arrow) + 1)
+  for i, part in ipairs(parts) do
+    local prefix = i == 1 and (arrow .. " ") or cont
+    table.insert(lines, prefix .. part:gsub("\r$", ""))
+  end
+end
+
 --- Format the messages view for a response carrying metadata.frames.
 --- @param r table|nil  canonical response
 --- @return table lines, string filetype
@@ -38,7 +53,7 @@ function M.format_messages(r)
     for _, f in ipairs(sent) do
       -- Same normalization as received frames: a frame entry may be a plain
       -- string (the ws_session send path today) or a { data = ... } table.
-      table.insert(lines, "→ " .. frame_data(f))
+      append_frame(lines, "→", frame_data(f))
     end
     if #received > 0 then
       table.insert(lines, "")
@@ -48,7 +63,7 @@ function M.format_messages(r)
   if #received > 0 then
     table.insert(lines, "Received (" .. #received .. ")")
     for _, f in ipairs(received) do
-      table.insert(lines, "← " .. frame_data(f))
+      append_frame(lines, "←", frame_data(f))
     end
   end
 

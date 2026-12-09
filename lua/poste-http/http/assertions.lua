@@ -410,6 +410,15 @@ function M.format_assertions(results)
   local lines = {}
   local all_passed = failed == 0 and #tests > 0
   local status_icon = all_passed and "✓" or "✘"
+  --- Test names and error messages can carry newlines from scripted input or
+  --- persisted history. Emit one display line per physical line, preserving
+  --- the prefix so assertions.apply_highlights still matches it.
+  local function append_prefixed(prefix, text)
+    for _, part in ipairs(vim.split(tostring(text), "\n", { plain = true })) do
+      part = part:gsub("\r$", "")
+      table.insert(lines, prefix .. part)
+    end
+  end
 
   -- Summary bar
   table.insert(lines, string.format("▸ Test Results: %d passed, %d failed  %s",
@@ -438,11 +447,11 @@ function M.format_assertions(results)
       local errors = type(test.errors) == "table" and test.errors or {}
       local test_passed = (test.failed or 0) == 0 and #errors == 0
       local icon = test_passed and "✓" or "✘"
-      table.insert(lines, string.format("  %s %s", icon, tostring(test.name or "?")))
+      append_prefixed("  " .. icon .. " ", test.name or "?")
 
       if not test_passed then
         for _, err in ipairs(errors) do
-          table.insert(lines, string.format("    ✘ %s", tostring(err)))
+          append_prefixed("    ✘ ", err)
         end
       end
     end

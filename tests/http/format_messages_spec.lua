@@ -47,6 +47,20 @@ describe("format.messages.format_messages", function()
     assert.matches("→ hello", table.concat(lines, "\n"))
   end)
 
+  it("splits a multiline frame into prefixed display rows", function()
+    local lines = messages.format_messages({
+      metadata = {
+        frames = {
+          sent = { { data = "line1\nline2" } },
+          received = { "ok" },
+        },
+      },
+    })
+    assert.equals("→ line1", lines[2])
+    assert.equals("  line2", lines[3])
+    assert.equals("← ok", lines[6])
+  end)
+
   it("tolerates non-array frames containers", function()
     -- Persisted frames.sent/received may be scalars; ipairs over one used
     -- to raise mid-render in the Messages view.

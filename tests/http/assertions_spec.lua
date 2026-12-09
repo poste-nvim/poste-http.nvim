@@ -134,4 +134,15 @@ describe("format_assertions shape drift", function()
     assert.truthy(lines[#lines - 1]:match("line1"))
     assert.truthy(lines[#lines]:match("line2"))
   end)
+
+  it("keeps a multiline test name highlightable on every line", function()
+    local lines = assertions.format_assertions({
+      passed = 0, failed = 1,
+      tests = { { name = "first\nsecond", failed = 1, errors = { "bad\nworse" } } },
+    })
+    assert.equals("  ✘ first", lines[3])
+    assert.equals("  ✘ second", lines[4])
+    assert.equals("    ✘ bad", lines[5])
+    assert.equals("    ✘ worse", lines[6])
+  end)
 end)
