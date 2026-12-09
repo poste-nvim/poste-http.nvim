@@ -35,16 +35,11 @@ function M.preview_response_image()
   return true
 end
 
---- Build a tab label with key hint, e.g. "Body [B]" or "Verb [Tab]".
-local function tab_label(tab_id)
-  return winbar.tab_label(tab_id)
-end
-
 --- Get list of active tabs based on current state
 local function get_active_tabs()
-  local body_label = tab_label("body")
+  local body_label = winbar.tab_label("body")
   if state._json.is_filtered and state._json.query then
-    body_label = tab_label("body") .. " | jq: " .. state._json.query
+    body_label = winbar.tab_label("body", " | jq: " .. state._json.query)
   end
   local tabs = {
     { id = "body", label = body_label },
@@ -56,30 +51,30 @@ local function get_active_tabs()
     r = state.last_responses[idx] and state.last_responses[idx].response
   end
   if r and r.metadata and r.metadata.request_body and r.metadata.request_body ~= "" then
-    table.insert(tabs, { id = "request", label = tab_label("request") })
+    table.insert(tabs, { id = "request", label = winbar.tab_label("request") })
   end
   -- Messages tab for WebSocket frame transcripts
   if r and r.metadata and r.metadata.frames then
-    table.insert(tabs, { id = "messages", label = tab_label("messages") })
+    table.insert(tabs, { id = "messages", label = winbar.tab_label("messages") })
   end
-  table.insert(tabs, { id = "verbose", label = tab_label("verbose") })
+  table.insert(tabs, { id = "verbose", label = winbar.tab_label("verbose") })
   -- Show Error tab when errors were collected. When the request never sent
   -- (pre-request error), there is no response to inspect, so show only the
   -- Error tab to avoid a dead Body/Verb tab.
   if state.last_errors and #state.last_errors > 0 then
     if not state.last_response then
-      return { { id = "errors", label = tab_label("errors") } }
+      return { { id = "errors", label = winbar.tab_label("errors") } }
     end
-    table.insert(tabs, { id = "errors", label = tab_label("errors") })
+    table.insert(tabs, { id = "errors", label = winbar.tab_label("errors") })
   end
   -- Only show Asserts tab when assertions were actually run
   if state.last_assertion_results and state.last_assertion_results.tests
       and #state.last_assertion_results.tests > 0 then
-    table.insert(tabs, { id = "assertions", label = tab_label("assertions") })
+    table.insert(tabs, { id = "assertions", label = winbar.tab_label("assertions") })
   end
   -- Show Script tab when pre/post scripts produced output
   if state.last_script_logs and #state.last_script_logs > 0 then
-    table.insert(tabs, { id = "script_logs", label = tab_label("script_logs") })
+    table.insert(tabs, { id = "script_logs", label = winbar.tab_label("script_logs") })
   end
   return tabs
 end

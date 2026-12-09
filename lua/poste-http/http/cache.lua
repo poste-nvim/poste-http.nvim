@@ -370,30 +370,22 @@ function M.collect_script_set_vars(buf, cursor_line)
   -- `request.variables.set()` in a pre-script only feeds the block it runs
   -- in, plus the file-level pre-script. Completion used to scan every block
   -- before the cursor, advertising names that were never set for the request
-  -- being edited.
-  local scan_start = 1
-  local scan_end = file_head_end
-  if block then
-    scan_start = math.min(scan_start, block.start_line)
-    scan_end = math.max(scan_end, block.end_line)
-  else
-    scan_end = file_head_end
-    if scan_end < 1 then return {} end
-  end
-
+  -- being edited. Read the two scopes separately instead of copying the whole
+  -- file prefix and filtering it afterwards.
   local set_vars = {}
-  local lines = vim.api.nvim_buf_get_lines(buf, scan_start - 1, scan_end, false)
-  for i, line in ipairs(lines) do
-    local line_num = scan_start + i - 1
-    local lt = cache.line_type[line_num]
-    local in_scope = line_num <= file_head_end
-      or (block and line_num >= block.start_line and line_num <= block.end_line)
-    if lt == "pre_script" and in_scope then
-      for _, name in line:gmatch("request%.variables%.set%((['\"])([%w_]+)%1") do
-        set_vars[name] = true
+  local function collect(start_line, end_line)
+    if end_line < start_line then return end
+    local lines = vim.api.nvim_buf_get_lines(buf, start_line - 1, end_line, false)
+    for i, line in ipairs(lines) do
+      if cache.line_type[start_line + i - 1] == "pre_script" then
+        for _, name in line:gmatch("request%.variables%.set%((['\"])([%w_]+)%1") do
+          set_vars[name] = true
+        end
       end
     end
   end
+  collect(1, file_head_end)
+  if block then collect(block.start_line, block.end_line) end
   return set_vars
 end
 
