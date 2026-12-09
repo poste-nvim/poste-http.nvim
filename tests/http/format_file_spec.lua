@@ -48,6 +48,13 @@ describe("format_file: separator names", function()
 end)
 
 describe("format_file: multiline variables", function()
+  it("preserves the grammar's =>>> spelling", function()
+    local out = format_file.format("@x =>>>\nline1\n\nline2\n<<<\n\n### t\nGET /x\n")
+    local vars = require("poste-http.http.vars")
+    local parsed = vars.collect_var_defs(vim.split(out, "\n", { plain = true }))
+    assert.equals("line1\n\nline2", parsed.x)
+  end)
+
   it("preserves the value byte for byte", function()
     local out = format_file.format("@x = >>>\nline1\n\nline2\n<<<\n\n### t\nGET /x\n")
     local vars = require("poste-http.http.vars")

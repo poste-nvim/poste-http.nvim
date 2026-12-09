@@ -130,6 +130,9 @@ function M.format(content)
       if not name then
         name, value = trimmed:match("^@(%S+)%s+(.+)")
       end
+      -- The grammar's multiline opener is the single token `=>>>`; older
+      -- prose also spells it `>>>` after the `=`. Accept the value as it is
+      -- parsed in both spellings.
       if name and value and value:match("^>>>%s*$") then
         local last = append_multiline_variable(line, i)
         i = last + 1

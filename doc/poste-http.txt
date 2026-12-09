@@ -190,9 +190,9 @@ are stripped.
 
 MULTI-LINE VARIABLES ~
                                          *poste-http-multiline-var*
-Use `>>>` and terminate with `<<<`:
+Use `=>>>` and terminate with `<<<`:
 
-    @payload = >>>
+    @payload =>>>
     {
       "name": "test",
       "value": 123
