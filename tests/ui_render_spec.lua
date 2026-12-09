@@ -44,6 +44,14 @@ describe("poste-http.ui.render", function()
     assert.are_same({ "a", "", "b" }, vim.api.nvim_buf_get_lines(buf, 0, -1, false))
   end)
 
+  it("splits an embedded newline instead of failing the whole write", function()
+    -- Callers assemble display rows from scripted/persisted text; one
+    -- embedded newline used to make nvim_buf_set_lines reject every row.
+    render.set_lines(buf, { "head", "a\nb", "tail" })
+    assert.are_same({ "head", "a", "b", "tail" },
+      vim.api.nvim_buf_get_lines(buf, 0, -1, false))
+  end)
+
   it("sets the filetype when asked (and leaves it otherwise)", function()
     render.set_lines(buf, { "x" }, { filetype = "json" })
     assert.equals("json", vim.bo[buf].filetype)
