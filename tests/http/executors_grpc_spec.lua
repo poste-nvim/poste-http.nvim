@@ -258,6 +258,17 @@ describe("grpc.run", function()
     assert.matches("grpcurl", response.body)
   end)
 
+  it("reports an error instead of raising when stdin is already gone", function()
+    vim.fn.chansend = function() error("E900: Invalid channel id") end
+    local response
+    assert.has_no_errors(function()
+      grpc.run({ url = "localhost:50051/x/Y", headers = {}, body = "body" },
+        function(r) response = r end)
+    end)
+    assert.is_false(response.ok)
+    assert.matches("stdin", response.body)
+  end)
+
   it("streams the message body over stdin and closes it", function()
     grpc.run({
       url = "localhost:50051/pkg.EchoService/Echo",

@@ -277,6 +277,12 @@ function M.run(req, callback)
 
   local stdout_buf, stderr_buf = {}, {}
   local start_hires = uv.hrtime()
+  local finished = false
+  local function finish(response)
+    if finished then return end
+    finished = true
+    callback(response)
+  end
 
   local job_id = vim.fn.jobstart(args, {
     stdout_buffered = true,
@@ -298,19 +304,26 @@ function M.run(req, callback)
         if exit_code ~= 0 then
           state.log("ERROR", string.format("grpcurl exit code %d", exit_code))
         end
-        callback(M.build_response(req, stdout_buf, stderr_buf, exit_code, start_hires))
+        finish(M.build_response(req, stdout_buf, stderr_buf, exit_code, start_hires))
       end)
     end,
   })
 
   if not job_id or job_id <= 0 then
-    callback(error_response(req, "Failed to start grpcurl process"))
+    finish(error_response(req, "Failed to start grpcurl process"))
     return
   end
 
   if stdin_body then
-    vim.fn.chansend(job_id, stdin_body)
-    vim.fn.chanclose(job_id, "stdin")
+    -- The process can die between jobstart and this write; chansend then
+    -- raises E900 and used to escape the executor, losing the response.
+    local ok, sent = pcall(vim.fn.chansend, job_id, stdin_body)
+    if not ok or sent == 0 then
+      finish(error_response(req, "grpcurl closed stdin before the body was sent"))
+      pcall(vim.fn.jobstop, job_id)
+      return
+    end
+    pcall(vim.fn.chanclose, job_id, "stdin")
   end
 end
 

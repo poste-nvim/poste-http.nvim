@@ -171,6 +171,17 @@ describe("websocket.run", function()
     assert.matches("websocat", response.body)
   end)
 
+  it("reports an error instead of raising when stdin is already gone", function()
+    vim.fn.chansend = function() error("E900: Invalid channel id") end
+    local response
+    assert.has_no_errors(function()
+      ws.run({ url = "wss://x", headers = {}, body = "hello", wait_ms = 10 },
+        function(r) response = r end)
+    end)
+    assert.is_false(response.ok)
+    assert.matches("died", response.body)
+  end)
+
   it("sends the outgoing frames over stdin and keeps stdin open", function()
     ws.run({
       url = "wss://x", headers = {}, body = 'a\nb\n', wait_ms = 10,

@@ -256,7 +256,13 @@ function M.run(req, callback)
   end
 
   if #outgoing > 0 then
-    vim.fn.chansend(job_id, table.concat(outgoing, "\n") .. "\n")
+    -- Same death race as ws_session.send: chansend raises "invalid channel
+    -- id" before on_exit runs, and the raise escaped the executor.
+    local ok, sent = pcall(vim.fn.chansend, job_id, table.concat(outgoing, "\n") .. "\n")
+    if not ok or sent == 0 then
+      finish(error_response(req, "websocket process died before sending frames"))
+      return
+    end
     -- stdin stays open: closing it EOFs websocat, which closes the
     -- websocket before the responses arrive. The deadline jobstops us.
   end
