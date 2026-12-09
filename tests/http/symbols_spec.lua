@@ -54,6 +54,18 @@ describe("symbols.collect_requests method column", function()
     assert.are_equal("#Login", requests[1].url_path)
   end)
 
+  it("keeps an unnamed request block instead of dropping it", function()
+    local requests = collect({
+      "GET /unnamed",
+      "",
+      "### Named",
+      "POST /named",
+    })
+    assert.are_equal(2, #requests)
+    assert.are_equal("GET /unnamed", requests[1].name)
+    assert.are_equal("Named", requests[2].name)
+  end)
+
   it("finds GET after pre-script with space in tag", function()
     local requests = collect({
       "### Session test",

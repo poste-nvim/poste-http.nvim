@@ -62,13 +62,17 @@ local function collect_requests(bufnr)
 
   for _, block in ipairs(bc.blocks or {}) do
     local name = block.name
-    if name and name ~= "" then
+    if name == nil then name = "" end
+    do
       local method = nil
       local url_path = nil
       local in_pre_script = false
       local scan_end = math.min(block.end_line, #lines)
 
-      for j = block.start_line + 1, scan_end do
+      -- A named block's first row is its `###` header; an unnamed block
+      -- starts directly at the request line.
+      local first = block.start_line + (block.name ~= "" and 1 or 0)
+      for j = first, scan_end do
         local next_line = lines[j]
         local skip = false
 
@@ -111,8 +115,14 @@ local function collect_requests(bufnr)
         end
       end
 
+      -- A block without a `### name` is still a request: dropping it made
+      -- the picker under-count the file and left the request unselectable.
+      local display = name
+      if display == "" then
+        display = (method and url_path) and (method .. " " .. url_path) or "(unnamed request)"
+      end
       table.insert(requests, {
-        name = name,
+        name = display,
         method = method or "--",
         url_path = url_path,
         line = block.start_line,

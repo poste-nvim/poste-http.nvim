@@ -79,8 +79,11 @@ function M.select(items, prompt, on_select)
     vim.schedule(function() pcall(on_select, nil) end)
     return
   end
-  local ok_picker, _ = pcall(require, "snacks.picker")
-  if ok_picker then
+  -- Gate on the same module pick_snacks needs: a stale/partial snacks
+  -- install can expose snacks.picker while `require("snacks")` still fails.
+  -- The old split check then called on_select(nil) and never fell back.
+  local ok_snacks, snacks = pcall(require, "snacks")
+  if ok_snacks and type(snacks) == "table" and type(snacks.picker) == "table" then
     pick_snacks(normalized, prompt, on_select)
     return
   end

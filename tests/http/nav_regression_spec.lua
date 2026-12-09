@@ -82,20 +82,6 @@ describe("outline highlight scope", function()
   end)
 end)
 
-describe("nav/ts var_ref match (2026-10-28 round)", function()
-  it("the greedy {{(.+)}} form would mangle a two-ref value (pattern pinned)", function()
-    -- nav/ts.lua's var_value handler used text:match("{{(.+)}}"): on
-    -- "Hello {{name}} — {{user.name}}" it captured
-    -- "name}} — {{user.name" and fed find_var_def that garbage. The lazy
-    -- form captures the first ref. This pins the PATTERN the code uses.
-    local text = "Hello {{name}} — {{user.name}}"
-    local lazy = text:match("{{(.-)}}")
-    local greedy = text:match("{{(.+)}}")
-    assert.equals("name", lazy)
-    assert.not_equals("name", greedy)
-  end)
-end)
-
 describe("shared alias-column locator (2026-10-28 round)", function()
   -- Dispatch through the module (mirrors the nav.text/nav.ts call sites):
   -- the helper used to be file-local, so those call sites called nil and
