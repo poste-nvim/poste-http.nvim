@@ -301,6 +301,7 @@ function M.is_text_content_type(content_type)
     ["application/x-yaml"] = true,
     ["application/yaml"] = true,
     ["application/toml"] = true,
+    ["application/graphql"] = true,
   }
   return extra_text_mimes[mime] or false
 end

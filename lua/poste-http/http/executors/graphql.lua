@@ -114,7 +114,11 @@ function M.run(req, callback)
     table.insert(headers, h)
   end
 
-  local raw_graphql = raw_ct and raw_ct:lower():find("application/graphql", 1, true)
+  -- Only the exact media type means "body is the raw query". A substring
+  -- test also matched application/graphql-response+json (a JSON media type)
+  -- and sent the bare query where the server expected {"query": ...}.
+  local raw_graphql = raw_ct
+    and vim.trim((raw_ct:match("^([^;]+)") or raw_ct)):lower() == "application/graphql"
   if not raw_graphql then
     local json, err = M.build_request_body(req.body)
     if err then

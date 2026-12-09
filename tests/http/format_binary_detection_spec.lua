@@ -40,6 +40,7 @@ describe("format.util.is_text_content_type", function()
     assert.is_true(fmt_util.is_text_content_type("application/javascript"))
     assert.is_true(fmt_util.is_text_content_type("application/x-yaml"))
     assert.is_true(fmt_util.is_text_content_type("application/yaml"))
+    assert.is_true(fmt_util.is_text_content_type("application/graphql"))
   end)
 
   it("still classifies binary payloads as binary", function()

@@ -138,6 +138,20 @@ describe("graphql.run", function()
     assert.equals("query { user }", captured.req.body)
   end)
 
+  it("wraps the query for the application/graphql-response+json media type", function()
+    -- The response media type merely contains "application/graphql"; it is
+    -- still a JSON request body, not the raw query-body protocol.
+    graphql.run({
+      method = "GRAPHQL",
+      url = "https://api.example.com/graphql",
+      headers = { { "Content-Type", "application/graphql-response+json" } },
+      body = "query { user }",
+    }, function() end)
+
+    local decoded = vim.json.decode(captured.req.body)
+    assert.equals("query { user }", decoded.query)
+  end)
+
   it("labels the canonical response with GRAPHQL, not the lowered POST", function()
     local response
     graphql.run({
