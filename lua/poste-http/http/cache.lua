@@ -624,7 +624,7 @@ function M.extract_request_block(buf, start_line)
     local line_no = header_line + i - 1
     if block_boundary.is_separator(text) then
       if line_no == header_line then
-        name = text:match("^%s*###%s+(.*)$") or ""
+        name = block_boundary.request_name(text) or ""
       else
         break
       end

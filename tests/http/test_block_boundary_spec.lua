@@ -207,6 +207,16 @@ describe("block boundary delegation", function()
       assert.equals("GET /users", result.request_line)
       assert.equals(0, #result.headers)
     end)
+
+    it("keeps a name written without a space after ###", function()
+      local buf = create_buf({
+        "###Get",
+        "GET /users",
+      })
+
+      local result = cache.extract_request_block(buf, 2)
+      assert.equals("Get", result.name)
+    end)
   end)
 
   ----------------------------------------------------------------------------
