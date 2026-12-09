@@ -84,4 +84,30 @@ describe("install", function()
     end
     assert.is_true(has_error, "should notify about no parsers compiled")
   end)
+
+  it("shell-escapes paths so a plugin directory with spaces builds", function()
+    local orig_filereadable, orig_getftime, orig_system = vim.fn.filereadable, vim.fn.getftime, vim.fn.system
+    vim.fn.filereadable = function(path)
+      if path:match("parser%.c$") then return 1 end
+      if path:match("%.so$") then return 0 end
+      return orig_filereadable(path)
+    end
+    vim.fn.getftime = function(path)
+      if path:match("parser%.c$") then return 1000 end
+      return orig_getftime(path)
+    end
+    local commands = {}
+    vim.fn.system = function(cmd)
+      commands[#commands + 1] = cmd
+      return ""
+    end
+    local install = require("poste-http.install")
+    install.force_build()
+    vim.fn.filereadable, vim.fn.getftime, vim.fn.system = orig_filereadable, orig_getftime, orig_system
+
+    assert.is_true(#commands >= 2, "should attempt compile and link")
+    for _, cmd in ipairs(commands) do
+      assert.matches("'", cmd, "shell arguments must be quoted")
+    end
+  end)
 end)

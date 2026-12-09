@@ -87,13 +87,17 @@ local function compile_one(grammar)
   local src_path = grammar_dir .. "/" .. grammar.src
   local obj_path = parser_dir_path .. "/" .. grammar.name .. ".o"
   local include_path = grammar_dir .. "/src"
+  -- Plugin/parser paths can contain spaces (e.g. "~/My Code/..."): the
+  -- unquoted command split those into separate argv words and failed the
+  -- build with a confusing compiler error.
+  local q = vim.fn.shellescape
   local cmd_obj = string.format(
     "%s -c -I%s -fPIC -O2 -o %s %s",
-    c, include_path, obj_path, src_path
+    q(c), q(include_path), q(obj_path), q(src_path)
   )
   local cmd_so = string.format(
     "%s -shared -o %s %s",
-    c, so_path, obj_path
+    q(c), q(so_path), q(obj_path)
   )
 
   local out = vim.fn.system(cmd_obj)
