@@ -59,6 +59,29 @@ local function format_json_body(body)
   return formatted
 end
 
+--- Does a `###` line start a real request block rather than sit inside a
+--- body payload? The body can legitimately contain `### literal`; only a
+--- separator followed (after blanks/comments/vars) by a request line is a
+--- new block.
+--- @param lines string[]
+--- @param index number
+local function starts_request_block(lines, index)
+  if not block_boundary.is_separator(lines[index]) then return false end
+  for j = index + 1, #lines do
+    local t = vim.trim(lines[j])
+    if block_boundary.is_separator(lines[j]) then
+      -- Another separator wins the lookahead: this one is body payload.
+      return false
+    elseif t ~= "" and not t:match("^#") and not t:match("^@") then
+      if t:match("^%u[%u%d_%-]*%s+%S") or t:match("^[Ss][Cc][Rr][Ii][Pp][Tt]%s*$") then
+        return true
+      end
+      return false
+    end
+  end
+  return false
+end
+
 function M.format(content)
   if not content or content == "" then return content end
 
@@ -67,6 +90,24 @@ function M.format(content)
   local i = 1
   local in_body = false
   local request_seen = false
+  -- `>>> ... <<<` values are payload, not layout: they are appended as one
+  -- unit and their internal blank lines must not be collapsed later.
+  local multiline_ranges = {}
+
+  local function append_multiline_variable(start_line, start_index)
+    local block = { start_line }
+    local j = start_index + 1
+    while j <= #lines do
+      block[#block + 1] = lines[j]
+      if vim.trim(lines[j]):match("^<<<%s*$") then
+        break
+      end
+      j = j + 1
+    end
+    multiline_ranges[#multiline_ranges + 1] = { #result + 1, #result + #block }
+    table.insert(result, table.concat(block, "\n"))
+    return j
+  end
 
   while i <= #lines do
     local line = lines[i]
@@ -89,7 +130,10 @@ function M.format(content)
       if not name then
         name, value = trimmed:match("^@(%S+)%s+(.+)")
       end
-      if name and value then
+      if name and value and value:match("^>>>%s*$") then
+        local last = append_multiline_variable(line, i)
+        i = last + 1
+      elseif name and value then
         if value == "" then
           table.insert(result, "@" .. name .. " =")
         else
@@ -153,7 +197,7 @@ function M.format(content)
         local bl = lines[i]
         -- Body ends at a real block separator; everything before it is
         -- payload, even when a line starts with `#`, `@` or `###`.
-        if block_boundary.is_separator(bl) then
+        if starts_request_block(lines, i) then
           break
         end
         table.insert(body_lines, bl)
@@ -162,6 +206,9 @@ function M.format(content)
       local body = table.concat(body_lines, "\n")
       body = body:gsub("^\n+", "")
       body = format_json_body(body)
+      -- Block rows own the separation from the next `###`. Keeping trailing
+      -- blanks in the body made a second format pass add another one.
+      body = body:gsub("\n+$", "")
       if body ~= "" then
         if #result > 0 and result[#result] ~= "" then
           table.insert(result, "")
@@ -172,8 +219,27 @@ function M.format(content)
     end
   end
 
-  local formatted = table.concat(result, "\n")
-  formatted = formatted:gsub("\n\n\n+", "\n\n")
+  -- Collapse runs of blank lines outside multiline variables only. A global
+  -- gsub also rewrote the payload inside `>>> ... <<<`, changing the value.
+  local protected = {}
+  for _, r in ipairs(multiline_ranges) do
+    for line = r[1], r[2] do protected[line] = true end
+  end
+  local compacted = {}
+  local blanks = 0
+  for idx, line in ipairs(result) do
+    if protected[idx] then
+      compacted[#compacted + 1] = line
+      blanks = 0
+    elseif line == "" then
+      blanks = blanks + 1
+      if blanks <= 1 then compacted[#compacted + 1] = "" end
+    else
+      blanks = 0
+      compacted[#compacted + 1] = line
+    end
+  end
+  local formatted = table.concat(compacted, "\n")
   formatted = formatted:gsub("^\n+", "")
   formatted = formatted:gsub("\n+$", "") .. "\n"
 
