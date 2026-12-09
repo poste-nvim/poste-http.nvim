@@ -108,6 +108,16 @@ describe("textobj keymaps", function()
     assert.is_truthy(has_map("x", "<Plug>(PosteHttpSelectBody)"))
   end)
 
+  it("gs toggles the outline sidebar, not the symbols picker", function()
+    if not has_map("n", "gs") then return end
+    local toggled = 0
+    package.loaded["poste-http.http.outline"] = { toggle = function() toggled = toggled + 1 end }
+    vim.fn.feedkeys("gs", "x")
+    vim.fn.feedkeys("", "x")
+    package.loaded["poste-http.http.outline"] = nil
+    assert.equals(1, toggled, "gs must open the outline sidebar")
+  end)
+
   it("selects the block under the cursor through the mapping", function()
     if not ts_query.is_available(buf) then return end
     -- Enter visual mode first, then let the mapped handler feed its
