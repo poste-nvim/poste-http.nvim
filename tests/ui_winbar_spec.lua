@@ -5,6 +5,7 @@
 
 local winbar = require("poste-http.ui.winbar")
 local env_mod = require("poste-http.http.env")
+local state = require("poste-http.state")
 
 describe("poste-http.ui.winbar", function()
   local tabs = {
@@ -35,6 +36,32 @@ describe("poste-http.ui.winbar", function()
     -- winbars on 2026-09-17).
     local out = winbar.render_tabs({ { id = "body", label = "jq: .p | 100%" } }, "body")
     assert.equals("%#TabLineSel# jq: .p | 100%% %*", out)
+  end)
+
+  describe("tab_label", function()
+    local orig = state.config.keymaps.http_response
+    after_each(function()
+      state.config.keymaps.http_response = orig
+    end)
+
+    it("renders the name and bound key", function()
+      state.config.keymaps.http_response = vim.tbl_deep_extend(
+        "force", vim.deepcopy(orig), { view_body = "B", view_verbose = "<Tab>" })
+      assert.equals("Body [B]", winbar.tab_label("body"))
+      assert.equals("Verb [Tab]", winbar.tab_label("verbose"))
+    end)
+
+    it("drops the bracket for a disabled key", function()
+      state.config.keymaps.http_response = vim.tbl_deep_extend(
+        "force", vim.deepcopy(orig), { view_body = false })
+      assert.equals("Body", winbar.tab_label("body"))
+    end)
+
+    it("appends a suffix after the key hint", function()
+      state.config.keymaps.http_response = vim.tbl_deep_extend(
+        "force", vim.deepcopy(orig), { view_body = "B" })
+      assert.equals("Body [B] | jq: .a", winbar.tab_label("body", " | jq: .a"))
+    end)
   end)
 
   describe("escape", function()

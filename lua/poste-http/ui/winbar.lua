@@ -9,6 +9,34 @@ local text = require("poste-http.ui.text")
 
 local M = {}
 
+--- Tab id → label stem and the response keymap action that reveals it.
+--- Both the live response panel and the history detail panel render the same
+--- tab row; keeping the names/actions here prevents the two lists drifting
+--- (history used to hand-build labels and showed "Body []" when unmapped).
+local TAB_META = {
+  body        = { name = "Body",    action = "view_body" },
+  request     = { name = "Rqst",    action = "view_request" },
+  verbose     = { name = "Verb",    action = "view_verbose" },
+  assertions  = { name = "Asserts", action = "view_assertions" },
+  messages    = { name = "Msgs",    action = "view_messages" },
+  script_logs = { name = "Script",  action = "view_script_logs" },
+  errors      = { name = "Error",   action = "view_errors" },
+}
+
+--- Label for one response tab, e.g. "Body [B]" or "Verb [Tab]". A disabled
+--- key (`false`) drops the bracket instead of rendering "Body []".
+--- @param tab_id string
+--- @param suffix string|nil  appended after the key hint (e.g. " | jq: .a")
+--- @return string
+function M.tab_label(tab_id, suffix)
+  local meta = TAB_META[tab_id]
+  if not meta then return tab_id end
+  local key = state.format_keymap("http_response", meta.action)
+  local label = key ~= "" and (meta.name .. " [" .. key .. "]") or meta.name
+  if suffix then label = label .. suffix end
+  return label
+end
+
 --- Escape dynamic text for a winbar string (request names, jq queries,
 --- env names): a literal "%" would otherwise be read as a statusline flag
 --- ("50%" mangles the rest of the bar, "%*" ends highlight runs early).

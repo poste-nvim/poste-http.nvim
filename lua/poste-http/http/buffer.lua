@@ -35,26 +35,9 @@ function M.preview_response_image()
   return true
 end
 
--- Tab metadata: id → { name, section, action (for keymap lookup) }
-local TAB_META = {
-  body        = { name = "Body",     section = "http_response", action = "view_body" },
-  request     = { name = "Rqst",     section = "http_response", action = "view_request" },
-  verbose     = { name = "Verb",     section = "http_response", action = "view_verbose" },
-  assertions  = { name = "Asserts",  section = "http_response", action = "view_assertions" },
-  messages    = { name = "Msgs",     section = "http_response", action = "view_messages" },
-  script_logs = { name = "Script",   section = "http_response", action = "view_script_logs" },
-  errors      = { name = "Error",    section = "http_response", action = "view_errors" },
-}
-
 --- Build a tab label with key hint, e.g. "Body [B]" or "Verb [Tab]".
 local function tab_label(tab_id)
-  local meta = TAB_META[tab_id]
-  if not meta then return tab_id end
-  local key = state.format_keymap(meta.section, meta.action)
-  if key ~= "" then
-    return meta.name .. " [" .. key .. "]"
-  end
-  return meta.name
+  return winbar.tab_label(tab_id)
 end
 
 --- Get list of active tabs based on current state

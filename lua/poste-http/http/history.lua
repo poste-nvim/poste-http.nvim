@@ -456,23 +456,23 @@ end
 local function get_active_tabs()
   local entry = state.http_history[current_index]
   if not entry then return {} end
-  local body_label = "Body [" .. state.format_keymap("http_response", "view_body") .. "]"
+  local body_suffix
   if entry._jq and entry._jq.query then
-    body_label = "Body [" .. state.format_keymap("http_response", "view_body") .. "] | jq: " .. entry._jq.query
+    body_suffix = " | jq: " .. entry._jq.query
   end
   local tabs = {
-    { id = "body", label = body_label },
+    { id = "body", label = winbar.tab_label("body", body_suffix) },
   }
   local r = entry.response
   if r and r.metadata and r.metadata.request_body and r.metadata.request_body ~= "" then
-    table.insert(tabs, { id = "request", label = "Rqst [" .. state.format_keymap("http_response", "view_request") .. "]" })
+    table.insert(tabs, { id = "request", label = winbar.tab_label("request") })
   end
-  table.insert(tabs, { id = "verbose", label = "Verb [" .. state.format_keymap("http_response", "view_verbose") .. "]" })
+  table.insert(tabs, { id = "verbose", label = winbar.tab_label("verbose") })
   if entry.assertion_results then
-    table.insert(tabs, { id = "assertions", label = "Asserts [" .. state.format_keymap("http_response", "view_assertions") .. "]" })
+    table.insert(tabs, { id = "assertions", label = winbar.tab_label("assertions") })
   end
   if entry.script_logs and #entry.script_logs > 0 then
-    table.insert(tabs, { id = "script_logs", label = "Script [" .. state.format_keymap("http_response", "view_script_logs") .. "]" })
+    table.insert(tabs, { id = "script_logs", label = winbar.tab_label("script_logs") })
   end
   return tabs
 end
