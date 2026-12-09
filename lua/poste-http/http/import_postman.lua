@@ -6,7 +6,11 @@ local function resolve_postman_var(value, vars)
   if type(value) == "string" then
     -- Parens drop gsub's count: the contract is "returns a string".
     return (value:gsub("{{([^}]+)}}", function(name)
-      return vars[name] or "{{" .. name .. "}}"
+      local resolved = vars[name]
+      if resolved == nil then return "{{" .. name .. "}}" end
+      -- A table value is a legal Postman variable; returning it directly
+      -- makes gsub raise "invalid replacement value (a table)".
+      return import_parser.var_value_string(resolved)
     end))
   end
   return tostring(value)
@@ -128,6 +132,7 @@ local function parse_item(item, vars, collection_vars)
   local body = parse_body(req.body)
 
   local block = import_parser.generate_http_block(name, method, url, headers, body)
+  if not block then return nil end
   return { block }
 end
 

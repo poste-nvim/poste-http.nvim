@@ -99,6 +99,15 @@ end)
 ]])
     assert.equals(0, result.failed, table.concat(result.tests[1].errors, " | "))
   end)
+
+  it("tolerates a non-table headers container", function()
+    local result = assertions.run_assertions({ headers = 42 }, [[
+client.test("survives", function()
+  client.assert(response.headers["x"] == nil, "no headers")
+end)
+]])
+    assert.equals(0, result.failed, table.concat(result.tests[1].errors, " | "))
+  end)
 end)
 
 describe("format_assertions shape drift", function()

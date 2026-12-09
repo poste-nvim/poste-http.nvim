@@ -52,7 +52,7 @@ function M.run_assertions(response_data, code, script_vars)
 
   -- Build case-insensitive headers table
   local headers = {}
-  if response_data.headers then
+  if type(response_data.headers) == "table" then
     for _, pair in ipairs(response_data.headers) do
       if type(pair) == "table" and type(pair[1]) == "string" then
         headers[pair[1]:lower()] = pair[2]

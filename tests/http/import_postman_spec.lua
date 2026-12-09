@@ -219,6 +219,21 @@ describe("postman import: malformed collections", function()
     assert.falsy(blocks:match("123"), "the non-string key stays out")
   end)
 
+  it("refuses a raw body whose line would start a new ### block", function()
+    local ok, block = pcall(import_parser.generate_http_block,
+      "N", "POST", "https://h", {}, "line1\n### injected\nline2")
+    assert.is_true(ok, "the generator must not raise")
+    assert.is_nil(block, "the unrepresentable body must be rejected")
+  end)
+
+  it("skips a request whose body cannot be represented", function()
+    local blocks = render({ item = { { name = "Bad", request = {
+      method = "POST", url = "https://h",
+      body = { mode = "raw", raw = "a\n### b\nc" },
+    } } } })
+    assert.is_falsy(blocks:match("### Bad"))
+  end)
+
   it("a non-string raw body imports as an empty body, not a crash", function()
     local spec = {
       info = { name = "Raw Drift" },

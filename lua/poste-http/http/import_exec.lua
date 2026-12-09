@@ -429,7 +429,10 @@ function M.apply_variable_overrides(content, block_line, var_map)
       inject_at = i
       i = i + 1
       while i <= #lines do
-        if lines[i]:find("%%}") then
+        -- Only a line that is exactly the terminator closes the script;
+        -- a `%}` inside a string literal used to end the block early and
+        -- inject overrides into Lua code.
+        if vim.trim(lines[i]) == "%}" then
           inject_at = i
           i = i + 1
           break

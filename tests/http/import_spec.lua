@@ -1280,6 +1280,31 @@ describe("apply_variable_overrides block boundaries (2026-11-03 round)", functio
     assert.are_equal('  "a": 1', lines[4])
     assert.are_equal("}", lines[5])
   end)
+
+  it("does not end a pre-script at a % } inside a string literal", function()
+    local content = table.concat({
+      "### With script",
+      "< {%",
+      'local s = "%}"',
+      "local x = 1",
+      "%}",
+      "@token = original",
+      "GET https://h/{{token}}",
+      "",
+    }, "\n")
+    local out = imp.apply_variable_overrides(content, 1, { token = "override" })
+    local lines = vim.split(out, "\n", { plain = true })
+    local closer_at, override_at, request_at
+    for i, line in ipairs(lines) do
+      if line == "%}" then closer_at = i end
+      if line == "@token = override" then override_at = i end
+      if line:match("^GET ") then request_at = i end
+    end
+    assert.is_truthy(closer_at)
+    assert.is_truthy(override_at)
+    assert.is_true(override_at > closer_at, "override must stay outside the script")
+    assert.is_true(override_at < request_at, "override must precede the request line")
+  end)
 end)
 
 describe("import_parser hostile spec shapes (2026-11-03 round)", function()

@@ -10,6 +10,23 @@ local function one_line(text)
   return (tostring(text or ""):gsub("%c+", " "))
 end
 
+--- Serialize an imported variable value for a line-oriented `@name = value`.
+--- Booleans and numbers keep their printable form; tables become JSON (the
+--- same shape env.json would hold) instead of an address-bearing
+--- `table: 0x...`; everything else is flattened with one_line.
+--- @param value any
+--- @return string
+function M.var_value_string(value)
+  local t = type(value)
+  if t == "string" then return one_line(value) end
+  if t == "number" or t == "boolean" then return tostring(value) end
+  if t == "table" then
+    local ok, encoded = pcall(vim.json.encode, value)
+    if ok and type(encoded) == "string" then return one_line(encoded) end
+  end
+  return one_line(value)
+end
+
 function M.generate_http_block(name, method, url, headers, body, prompts)
   local lines = {}
   table.insert(lines, "### " .. one_line(name))
@@ -29,6 +46,12 @@ function M.generate_http_block(name, method, url, headers, body, prompts)
     end
   end
   if body and body ~= "" then
+    -- A body row that starts with ### would be parsed as the next request
+    -- block, silently truncating this request. There is no escape in the
+    -- .http grammar, so refuse the import instead of writing a broken file.
+    if body:find("\n###") or body:match("^###") then
+      return nil, "request body contains a ### separator line; cannot import losslessly"
+    end
     if not has_content_type then
       table.insert(lines, "Content-Type: application/json")
     end
@@ -48,7 +71,7 @@ end
 function M.generate_file_vars(vars)
   local lines = {}
   for _, v in ipairs(vars or {}) do
-    table.insert(lines, "@" .. one_line(v.name) .. " = " .. one_line(v.value))
+    table.insert(lines, "@" .. one_line(v.name) .. " = " .. M.var_value_string(v.value))
   end
   if #lines > 0 then
     table.insert(lines, "")
