@@ -445,6 +445,32 @@ describe("http image preview", function()
       assert.truthy(notified[2].msg:match("Failed to download"))
     end)
 
+    it("ignores an older preview that finishes after a newer one", function()
+      local image_mod = require("poste-http.http.format.image")
+      local original_async = image_mod.download_image_url_async
+      local original_render = image_mod.render_image_float
+      local pending = {}
+      local rendered = {}
+      image_mod.download_image_url_async = function(url, on_done)
+        pending[#pending + 1] = { url = url, done = on_done }
+        return true
+      end
+      image_mod.render_image_float = function(path)
+        rendered[#rendered + 1] = path
+        return true
+      end
+
+      format.preview_image_url_float("https://example.com/a.png")
+      format.preview_image_url_float("https://example.com/b.png")
+      -- B finishes first, then the stale A arrives.
+      pending[2].done("/tmp/b.png", "image/png")
+      pending[1].done("/tmp/a.png", "image/png")
+
+      image_mod.download_image_url_async = original_async
+      image_mod.render_image_float = original_render
+      assert.are_same({ "/tmp/b.png" }, rendered, "the newest preview must win")
+    end)
+
     it("render_image_float shows gray meta below the image", function()
       local tmp = make_tmp_file(png_bytes(1024, 768))
 

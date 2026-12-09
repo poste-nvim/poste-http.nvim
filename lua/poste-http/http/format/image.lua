@@ -17,6 +17,17 @@ local notify = require("poste-http.ui.notify").notify
 
 local INLINE_IMAGE_PADDING_LINES = 2
 
+-- Bumped whenever a preview starts or closes. An async callback captures the
+-- value at start and only renders while it is still current; otherwise two
+-- URL previews started back-to-back could finish out of order and the older
+-- one would replace the newer preview.
+local preview_generation = 0
+
+local function next_preview_generation()
+  preview_generation = preview_generation + 1
+  return preview_generation
+end
+
 -- Re-exports from image_cache (content-type tables, download + disk cache).
 M.is_image_content_type = image_cache.is_image_content_type
 M.guess_image_content_type = image_cache.guess_image_content_type
@@ -38,6 +49,7 @@ end
 
 --- Close the live image preview (float window + registered preview objects).
 function M.close_image_preview()
+  next_preview_generation()
   return image_view.close_preview()
 end
 
@@ -250,6 +262,7 @@ function M.preview_image_url(buf, url, cursor_line)
   local ct = M.guess_image_content_type(url)
   if not ct then return false end
 
+  local generation = next_preview_generation()
   M.cleanup_url_preview()
 
   local cached = M.cached_image_path(url)
@@ -259,6 +272,7 @@ function M.preview_image_url(buf, url, cursor_line)
 
   notify("Downloading image...", vim.log.levels.INFO)
   return M.download_image_url_async(url, function(file_path, content_type)
+    if generation ~= preview_generation then return end
     if not file_path then
       notify("Failed to download image from URL", vim.log.levels.WARN)
       return
@@ -278,6 +292,7 @@ function M.preview_image_url_float(url)
   if not ct then return false end
 
   M.close_image_preview()
+  local generation = next_preview_generation()
 
   local cached = M.cached_image_path(url)
   if cached then
@@ -286,6 +301,7 @@ function M.preview_image_url_float(url)
 
   notify("Downloading image...", vim.log.levels.INFO)
   return M.download_image_url_async(url, function(file_path, content_type)
+    if generation ~= preview_generation then return end
     if not file_path then
       notify("Failed to download image from URL", vim.log.levels.WARN)
       return
