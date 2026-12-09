@@ -57,6 +57,10 @@ function M.get_buffer_cache(buf)
   local request_found_in_block = false
   local in_pre_block = false
   local in_post_block = false
+  -- True between the request line and the block separator once the blank
+  -- line that ends the header section has been seen. Payload lines that
+  -- look like `@var`, `<<prompt`, or `Header:` must stay body.
+  local body_started = false
 
   local function start_block(line, i)
     local name = vim.trim(line:match("^%s*###%s*(.*)") or "")
@@ -93,6 +97,7 @@ function M.get_buffer_cache(buf)
       if block_boundary.is_separator(line) then
         past_first_block = true
         request_found_in_block = false
+        body_started = false
         in_pre_block = false
         in_post_block = false
         start_block(line, i)
@@ -148,6 +153,7 @@ function M.get_buffer_cache(buf)
           end
         elseif vim.trim(line):upper() == "SCRIPT" then
           request_found_in_block = true
+          body_started = false
           past_first_block = true
           current_block = {
             name = "",
@@ -162,6 +168,7 @@ function M.get_buffer_cache(buf)
           t = "request"
         elseif line:match("^[A-Z]+%s+%S") then
           request_found_in_block = true
+          body_started = false
           past_first_block = true
           current_block = {
             name = "",
@@ -184,23 +191,24 @@ function M.get_buffer_cache(buf)
       if block_boundary.is_separator(line) then
         finalize_block()
         request_found_in_block = false
+        body_started = false
         in_pre_block = false
         in_post_block = false
         start_block(line, i)
         t = "head"
-      elseif line:match("^%s*@([^%s=]+)%s*[= ]") then
+      elseif not body_started and line:match("^%s*@([^%s=]+)%s*[= ]") then
         local var_name = line:match("^%s*@([^%s=]+)%s*[= ]")
         if current_block then
           current_block.block_vars[var_name] = true
         end
         t = "var"
-      elseif line:match("^%s*<<(%w[%w_]*)") then
+      elseif not body_started and line:match("^%s*<<(%w[%w_]*)") then
         local var_name = line:match("^%s*<<(%w[%w_]*)")
         if current_block then
           current_block.block_vars[var_name] = true
         end
         t = "prompt"
-      elseif line:match("^%s*#%s*<<") then
+      elseif not body_started and line:match("^%s*#%s*<<") then
         t = "prompt"
       elseif in_pre_block then
         t = "pre_script"
@@ -236,6 +244,7 @@ function M.get_buffer_cache(buf)
         if not request_found_in_block then
           t = "request"
           request_found_in_block = true
+          body_started = false
         else
           t = "body"
         end
@@ -243,16 +252,18 @@ function M.get_buffer_cache(buf)
         if not request_found_in_block then
           t = "request"
           request_found_in_block = true
+          body_started = false
         else
           t = "body"
         end
-      elseif line:match("^%s*[%w%-]+%s*:") then
+      elseif not body_started and line:match("^%s*[%w%-]+%s*:") then
         t = "header"
       elseif line:lower():match("^run%s+") then
         t = "run"
         if current_block then current_block.has_run = true end
       elseif trimmed == "" then
         t = "empty"
+        if request_found_in_block then body_started = true end
       else
         t = "body"
       end

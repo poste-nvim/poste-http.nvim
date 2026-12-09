@@ -716,3 +716,21 @@ describe("collect_script_set_vars", function()
     assert.is_nil(vars.one)
   end)
 end)
+
+describe("body lines are not headers or variables", function()
+  it("does not register @ or << after the body separator", function()
+    local buf = create_buf({
+      "### A",
+      "POST /x",
+      "Content-Type: text/plain",
+      "",
+      "@hidden = 1",
+      "<<prompt",
+      "body",
+    })
+    local vars = cache.collect_request_vars(buf, 4)
+    assert.is_nil(vars.hidden)
+    assert.is_nil(vars.prompt)
+    assert.equals("body", cache.get_line_type(buf, 7))
+  end)
+end)
