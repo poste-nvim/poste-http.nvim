@@ -59,7 +59,7 @@ end
 function M.is_image_content_type(content_type)
   if not content_type then return false end
   local mime = content_type:match("^([^;]+)") or content_type
-  return image_content_types[mime] == true
+  return image_content_types[vim.trim(mime):lower()] == true
 end
 
 --- Guess the content type from a URL's file extension.
@@ -272,8 +272,8 @@ function M.download_image_url(url)
   end
 
   if ttl and ttl > 0 and cache_path then
-    local renamed = pcall(os.rename, tmp, cache_path)
-    if renamed then
+    local ok, err = pcall(os.rename, tmp, cache_path)
+    if ok and err then
       M.unregister_temp_file(tmp)
       return cache_path, ct
     end
@@ -323,8 +323,10 @@ function M.download_image_url_async(url, on_done)
           return
         end
         if ttl and ttl > 0 and cache_path then
-          local renamed = pcall(os.rename, tmp, cache_path)
-          if renamed then
+          -- os.rename reports failure as nil, err (pcall itself succeeds);
+          -- treating the pcall flag as success returned a nonexistent path.
+          local ok, err = pcall(os.rename, tmp, cache_path)
+          if ok and err then
             M.unregister_temp_file(tmp)
             on_done(cache_path, ct)
             return

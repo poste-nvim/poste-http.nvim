@@ -9,6 +9,9 @@ local state = require("poste-http.state")
 describe("poste-http.http.image_cache", function()
   local saved_config
   local saved_system
+    local function reset_shell_error()
+      saved_system({ "true" })
+    end
   local cache_dir
   local cache_files = {}
 
@@ -27,6 +30,7 @@ describe("poste-http.http.image_cache", function()
     state.config = vim.deepcopy(state.config)
     state.config.response_cache_dir = cache_dir
     state.config.image_url_cache_ttl_seconds = 3600
+    reset_shell_error()
   end)
 
   after_each(function()
@@ -44,6 +48,7 @@ describe("poste-http.http.image_cache", function()
       assert.is_true(image_cache.is_image_content_type("image/png"))
       assert.is_true(image_cache.is_image_content_type("image/jpeg; charset=binary"))
       assert.is_true(image_cache.is_image_content_type("image/vnd.microsoft.icon"))
+      assert.is_true(image_cache.is_image_content_type("Image/PNG"))
       assert.is_false(image_cache.is_image_content_type("application/json"))
       assert.is_false(image_cache.is_image_content_type(nil))
     end)
@@ -173,6 +178,29 @@ describe("poste-http.http.image_cache", function()
       local path, ct = image_cache.download_image_url(url)
       assert.is_nil(path)
       assert.equals("image/png", ct)
+    end)
+
+    it("falls back to the temp file when the cache rename fails", function()
+      local url = "https://cache-unit/rename-fail.png"
+      vim.fn.system = function(cmd)
+        for i, arg in ipairs(cmd) do
+          if arg == "-o" then
+            local f = assert(io.open(cmd[i + 1], "wb"))
+            f:write("BODY")
+            f:close()
+          end
+        end
+        return ""
+      end
+      local orig_rename = os.rename
+      os.rename = function() return nil, "simulated failure" end
+      reset_shell_error()
+      local path, ct = image_cache.download_image_url(url)
+      os.rename = orig_rename
+
+      assert.equals("image/png", ct)
+      assert.matches("/img/url_", path, "a failed rename must return the temp file")
+      assert.equals(1, vim.fn.filereadable(path))
     end)
 
     it("fails the download on an HTTP error page (curl -f) instead of caching it", function()

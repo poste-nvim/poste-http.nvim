@@ -136,9 +136,15 @@ function M.build_question(opts)
         util.redact_url_userinfo(util.redact_url_query(r.url)))
     end
     if type(r.headers) == "table" and #r.headers > 0 then
-      resp[#resp + 1] = "Response headers:"
+      local header_lines = {}
       for _, h in ipairs(r.headers) do
-        resp[#resp + 1] = "- " .. tostring(h[1]) .. ": " .. tostring(h[2])
+        if type(h) == "table" and type(h[1]) == "string" then
+          header_lines[#header_lines + 1] = "- " .. h[1] .. ": " .. tostring(h[2] or "")
+        end
+      end
+      if #header_lines > 0 then
+        resp[#resp + 1] = "Response headers:"
+        for _, line in ipairs(header_lines) do resp[#resp + 1] = line end
       end
     end
     if type(r.body) == "string" and r.body ~= "" then
