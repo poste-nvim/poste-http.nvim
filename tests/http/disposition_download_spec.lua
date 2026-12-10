@@ -77,6 +77,15 @@ describe("content-disposition download handling", function()
       assert.equals(".._.._etc_passwd", result)
     end)
 
+    it("rejects filenames that are only a dot segment", function()
+      for _, filename in ipairs({ "..", "." }) do
+        local headers = { { "Content-Disposition", 'attachment; filename="' .. filename .. '"' } }
+        local result = fmt_util.extract_disposition_filename(headers)
+        assert.is_not_nil(result)
+        assert.equals("download", result)
+      end
+    end)
+
     it("is case-insensitive for header name", function()
       local headers = { { "content-disposition", 'attachment; filename="data.xls"' } }
       assert.equals("data.xls", fmt_util.extract_disposition_filename(headers))

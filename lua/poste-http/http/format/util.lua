@@ -353,6 +353,9 @@ function M.extract_disposition_filename(headers)
         if fn then
           fn = vim.trim(fn)
           fn = fn:gsub("[/\\]", "_")
+          -- A bare "." / ".." has no separator to sanitize but still resolves
+          -- outside the cache directory when joined with it.
+          if fn == "." or fn == ".." then fn = "download" end
         end
         return fn
       end
