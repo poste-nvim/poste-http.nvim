@@ -31,6 +31,15 @@ function M.coerce_set_value(label, name, value)
       label, tostring(name)))
     return nil
   end
+  if type(value) == "table" then
+    -- JSON, not tostring: `table: 0x…` sent a heap address to the server.
+    local ok, encoded = pcall(vim.json.encode, value)
+    if ok then return encoded end
+    state.log("WARN", string.format(
+      "%s('%s') got a table that cannot be encoded as JSON — previous value kept.",
+      label, tostring(name)))
+    return nil
+  end
   return tostring(value)
 end
 

@@ -152,4 +152,14 @@ describe("run_pre_script / run_assertions still execute via the shared env", fun
     assert.is_nil(results.error)
     assert.equals(1, results.passed)
   end)
+
+  it("encodes a table set() value as JSON instead of 'table: 0x…'", function()
+    local scripts = require("poste-http.http.scripts")
+    local result = scripts.run_pre_script(
+      "request.variables.set('payload', { id = 7, tags = { 'a' } })",
+      { variables = {}, env = {} }
+    )
+    assert.is_nil(result.error)
+    assert.same({ id = 7, tags = { "a" } }, vim.json.decode(result.variables.payload))
+  end)
 end)
