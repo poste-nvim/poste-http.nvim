@@ -96,8 +96,11 @@ local function write_file(path, body)
   if not fd then return false, open_err end
   local ok, res, err = pcall(fd.write, fd, body)
   pcall(fd.close, fd)
-  if not ok then return false, tostring(res) end
-  if res == nil then return false, tostring(err) end
+  if not ok or res == nil then
+    -- Do not leave a truncated file behind for metadata.file_path to point at.
+    pcall(os.remove, path)
+    return false, tostring(not ok and res or err)
+  end
   return true, nil
 end
 
@@ -120,7 +123,6 @@ function M.save_body_to_file(body, content_type, r)
   -- returning nil would crash the render pipeline on ipairs().
   local ok, write_err = write_file(tmp_file, body)
   if not ok then
-    os.remove(tmp_file)
     return { string.format("(failed to write body dump: %s: %s)", tmp_file, tostring(write_err)) }
   end
   if not r.metadata then r.metadata = {} end
