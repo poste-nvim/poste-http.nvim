@@ -227,4 +227,4 @@ that hand-rolled floats used to apply unevenly).
 
 ---
 
-*File index — Last updated: 2026-12-06*
+*File index — Last updated: 2026-12-10*

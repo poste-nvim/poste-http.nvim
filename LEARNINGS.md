@@ -767,3 +767,21 @@ lesson itself, so cite the source file that holds the fix, not the archive.
   render boundary (`ui/columns.cell_text`, `ui/winbar.escape`), not only NUL:
   tabs also desynchronize `strdisplaywidth` padding from byte-based extmark
   columns. See `tests/ui_columns_spec.lua`, `tests/ui_winbar_spec.lua`.
+
+- 2026-12-10: title-filename sanitization is not path containment. Replacing
+  `/` and `\` with `_` still leaves `"."`, `".."` and `""`, and
+  `cache_dir .. "/" .. name` then resolves to the cache directory itself or
+  its parent (`io.open` on a directory fails, on `..` writes outside).
+  Normalize those to a generated name in the extractor.
+  See `lua/poste-http/http/format/util.lua`,
+  `tests/http/disposition_download_spec.lua`.
+
+- 2026-12-10: `file:write` has two failure shapes — Lua 5.1 raises on quota
+  but returns `nil, err` on a full disk. `local ok = pcall(f, ...)` only
+  catches the first, so history persistence and body dumps reported success
+  while writing nothing. Check `result == nil` too, and remove the partial
+  file before it becomes `metadata.file_path`. See
+  `lua/poste-http/http/history.lua`,
+  `lua/poste-http/http/format/util.lua`,
+  `tests/http/history_persistence_spec.lua`,
+  `tests/http/format_util_spec.lua`.
