@@ -30,6 +30,12 @@ function M.merge(per_req_headers, resolver)
   end
 
   for _, h in ipairs(per_req_headers or {}) do
+    -- Header pairs reach here from the parser, but also from scripts and
+    -- persisted history; a non-table or non-string name used to raise
+    -- "attempt to index a number value" and abort the whole request.
+    if type(h) ~= "table" or type(h[1]) ~= "string" then
+      goto continue
+    end
     local key = h[1]:lower()
     if replaced[key] then
       merged[replaced[key]] = h
@@ -37,6 +43,7 @@ function M.merge(per_req_headers, resolver)
     else
       table.insert(merged, h)
     end
+    ::continue::
   end
 
   return merged

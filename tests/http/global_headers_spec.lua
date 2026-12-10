@@ -154,6 +154,23 @@ describe("global_headers.merge", function()
     local result = global_headers.merge(per_req)
     assert.same(per_req, result)
   end)
+
+  it("skips malformed per-request header entries instead of crashing", function()
+    state.set_global_header("X-Global", "g1")
+    local result = global_headers.merge({
+      { 42, "bad-name" },
+      { "X-Ok", "ok" },
+      "not-a-pair",
+    })
+    local names = {}
+    for _, h in ipairs(result) do
+      assert.is_string(h[1])
+      names[h[1]] = h[2]
+    end
+    assert.equals("g1", names["X-Global"])
+    assert.equals("ok", names["X-Ok"])
+    assert.equals(2, vim.tbl_count(names))
+  end)
 end)
 
 describe("state.global_headers in clear_request_scoped", function()
