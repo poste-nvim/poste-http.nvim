@@ -478,4 +478,14 @@ describe("history non-finite numbers (2026-10-28 round)", function()
 
     assert.is_true(#logs > 0, "a failed encode must log, got " .. vim.inspect(logs))
   end)
+
+  it("treats a nil file:write return as a failed persist", function()
+    -- Lua 5.1 file:write returns nil, err on disk-full without raising; the
+    -- old pcall-only check reported success and the write loss was silent.
+    local ok, err = history._write_succeeded(true, nil, "No space left on device")
+    assert.is_false(ok)
+    assert.equals("No space left on device", err)
+    assert.is_true(history._write_succeeded(true, true, nil))
+    assert.is_false(history._write_succeeded(false, "quota"))
+  end)
 end)

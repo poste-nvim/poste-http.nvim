@@ -110,6 +110,21 @@ local function history_file()
   return state.config.history_file or (vim.fn.stdpath("data") .. "/poste-http/history.json")
 end
 
+--- Whether a file:write call succeeded. Lua 5.1 raises on quota but returns
+--- nil, err on disk-full, so both shapes have to be treated as failures.
+--- Exported for the persistence spec; no state, no I/O.
+--- @param ok boolean  pcall flag
+--- @param result any  pcall's first return
+--- @param err any  pcall's second return
+--- @return boolean ok
+--- @return string|nil reason
+local function write_succeeded(ok, result, err)
+  if not ok then return false, tostring(result) end
+  if result == nil then return false, tostring(err) end
+  return true, nil
+end
+M._write_succeeded = write_succeeded
+
 --- Write the full history to disk (synchronous). Bounded, not small: up to
 --- http_history_max (default 100) entries with body/request_body/
 --- request_headers each truncated to MAX_BODY_SAVE — worst case tens of MB
@@ -159,11 +174,11 @@ local function persist()
     if state.log then state.log("WARN", "history persist failed: " .. tostring(err)) end
     return
   end
-  -- Lua 5.1 file:write raises on disk-full/quota instead of returning nil,
-  -- and add_entry runs on keymap paths with no outer pcall — keep the
-  -- failure logged, not thrown at the user.
-  local ok_write, w_err = pcall(fd.write, fd, payload)
-  if not ok_write and state.log then
+  -- file:write can either raise (quota) or return nil, err (disk full), and
+  -- add_entry runs on keymap paths with no outer pcall. Check both shapes —
+  -- the old code only looked at the pcall flag, so a nil return was silent.
+  local write_ok, w_err = write_succeeded(pcall(fd.write, fd, payload))
+  if not write_ok and state.log then
     state.log("WARN", "history persist failed: " .. tostring(w_err))
   end
   pcall(fd.close, fd)
