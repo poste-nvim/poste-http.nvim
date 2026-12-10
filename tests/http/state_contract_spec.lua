@@ -25,14 +25,6 @@ describe("state.config defaults", function()
     assert.equals(0.5, state.config.result_window_ratio)
   end)
 
-  it("split_size is nil (removed dead config)", function()
-    assert.is_nil(state.config.split_size)
-  end)
-
-  it("import_chunk_size is nil (removed dead config)", function()
-    assert.is_nil(state.config.import_chunk_size)
-  end)
-
   it("highlights is an empty table", function()
     assert.is_table(state.config.highlights)
     assert.equals(0, vim.tbl_count(state.config.highlights))

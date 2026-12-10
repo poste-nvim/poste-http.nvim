@@ -64,7 +64,7 @@ Run `:PosteHttpBuildParsers` to recompile after an update.
 
 ### Response Buffer
 
-- Responses open in a vertical split (default 80 columns)
+- Responses open in a vertical split at half the editor width
 - Press `q` in the response buffer to close it
 - All normal Vim operations work (yank, visual select, search, etc.)
 
@@ -75,7 +75,7 @@ require("poste-http").setup({
   default_env = "dev", -- Default environment
   default_view = "body", -- Initial response tab: "body" or "verbose"
   split_direction = "vertical", -- "vertical" or "horizontal"
-  split_size = 80, -- Split size (columns for vertical, rows for horizontal)
+  result_window_ratio = 0.5, -- Response share of the split, restored on resize
 })
 ```
 
