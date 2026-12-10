@@ -85,6 +85,22 @@ function M.is_large_body(body)
   return #body > max_size
 end
 
+--- Write body to path, reporting both writer failure shapes: file:write
+--- raises on quota but returns nil, err on a full disk. A nil return used
+--- to leave metadata.file_path pointing at an empty/partial file.
+--- @param path string
+--- @param body string
+--- @return boolean ok, string|nil err
+local function write_file(path, body)
+  local fd, open_err = io.open(path, "wb")
+  if not fd then return false, open_err end
+  local ok, res, err = pcall(fd.write, fd, body)
+  pcall(fd.close, fd)
+  if not ok then return false, tostring(res) end
+  if res == nil then return false, tostring(err) end
+  return true, nil
+end
+
 function M.save_body_to_file(body, content_type, r)
   if type(body) ~= "string" then return { "(no body to dump)" } end
   local cfg = state.config or {}
@@ -100,14 +116,13 @@ function M.save_body_to_file(body, content_type, r)
   local uv = vim.uv or vim.loop
   local ms = math.floor((uv.hrtime() / 1e6) % 1000)
   local tmp_file = string.format("%s/res_%s_%03d.txt", cache_dir, vim.fn.strftime("%Y%m%d_%H%M%S"), ms)
-  local f = io.open(tmp_file, "wb")
   -- Keep the caller's contract (list of lines) even when the dump fails;
   -- returning nil would crash the render pipeline on ipairs().
-  if not f then
-    return { string.format("(failed to write body dump: %s)", tmp_file) }
+  local ok, write_err = write_file(tmp_file, body)
+  if not ok then
+    os.remove(tmp_file)
+    return { string.format("(failed to write body dump: %s: %s)", tmp_file, tostring(write_err)) }
   end
-  f:write(body)
-  f:close()
   if not r.metadata then r.metadata = {} end
   r.metadata.file_path = tmp_file
   r.metadata.file_size = #body
@@ -382,10 +397,7 @@ local function save_binary(body, filename, content_type, r, is_attachment)
   local cache_dir = cfg.response_cache_dir or vim.fn.stdpath("cache") .. "/poste_res"
   vim.fn.mkdir(cache_dir, "p")
   local file_path = cache_dir .. "/" .. filename
-  local f = io.open(file_path, "wb")
-  if not f then return nil end
-  f:write(body)
-  f:close()
+  if not write_file(file_path, body) then return nil end
   if not r.metadata then r.metadata = {} end
   r.metadata.file_path = file_path
   r.metadata.file_size = #body

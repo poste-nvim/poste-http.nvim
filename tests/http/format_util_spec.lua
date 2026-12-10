@@ -225,6 +225,23 @@ describe("format.util.save_body_to_file", function()
     assert.equals("a", lines[1])
     assert.matches("1 more lines", table.concat(lines, "\n"))
   end)
+
+  it("reports a failed write instead of claiming a dump path", function()
+    local orig_open = io.open
+    io.open = function(path, mode)
+      local fd = orig_open(path, mode)
+      if not fd or mode ~= "wb" then return fd end
+      return {
+        write = function() return nil, "No space left on device" end,
+        close = function() fd:close() end,
+      }
+    end
+    local r = {}
+    local lines = fmt_util.save_body_to_file("x", "text/plain", r)
+    io.open = orig_open
+    assert.is_nil(r.metadata and r.metadata.file_path)
+    assert.truthy(lines[1]:match("^%(failed to write body dump"))
+  end)
 end)
 
 describe("format.util.attachment_filename", function()
