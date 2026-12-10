@@ -86,6 +86,11 @@ describe("content-disposition download handling", function()
       end
     end)
 
+    it("rejects a blank filename instead of joining it onto the directory", function()
+      local headers = { { "Content-Disposition", "attachment; filename= " } }
+      assert.equals("download", fmt_util.extract_disposition_filename(headers))
+    end)
+
     it("is case-insensitive for header name", function()
       local headers = { { "content-disposition", 'attachment; filename="data.xls"' } }
       assert.equals("data.xls", fmt_util.extract_disposition_filename(headers))
