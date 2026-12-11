@@ -21,6 +21,23 @@ describe("multipart boundaries and parts", function()
     assert.matches("%[file: x.txt, %d+ bytes%]", condensed)
   end)
 
+  it("reports the file part's exact byte count for CRLF and LF bodies", function()
+    -- The header/body separator find used a pattern capture index; the
+    -- body then started mid-CRLF and every file size read 2 bytes high.
+    for _, nl in ipairs({ "\r\n", "\n" }) do
+      local body = table.concat({
+        "--B",
+        'Content-Disposition: form-data; name="f"; filename="x.bin"',
+        "",
+        "hello world",
+        "--B--",
+      }, nl)
+      local out = multipart.condense_multipart_body(
+        body, "multipart/form-data; boundary=B")
+      assert.truthy(out:match("%[file: x%.bin, 11 bytes%]"), nl == "\r\n" and "CRLF" or "LF")
+    end
+  end)
+
   it("removes the request line and headers from a full request", function()
     local raw = "POST /x HTTP/1.1\nHost: e\n\n{\"a\":1}"
     assert.equals('{"a":1}', multipart.strip_request_preamble(raw))

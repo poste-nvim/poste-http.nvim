@@ -89,11 +89,21 @@ function M.condense_multipart_body(body, content_type)
     end
     local raw = body:sub(dend + 1, next_boundary - 1):gsub("^\r?\n", "")
 
-    local hdr_end = raw:find("\r?\n\r?\n")
-    if not hdr_end then hdr_end = raw:find("\n\n") end
+    -- Plain finds with an explicit separator length: the old
+    -- `raw:find("\r?\n\r?\n")` returned the index of the first \r, then
+    -- `sub(hdr_end + 1)` skipped only one byte of the CRLFCRLF separator,
+    -- leaving a stray leading \r\n inside every part body (file sizes read
+    -- two bytes high).
+    local hdr_end, body_start = raw:find("\r\n\r\n", 1, true)
+    if hdr_end then
+      body_start = body_start + 1
+    else
+      hdr_end, body_start = raw:find("\n\n", 1, true)
+      if hdr_end then body_start = body_start + 1 end
+    end
     if hdr_end then
       local hdr_str = raw:sub(1, hdr_end - 1)
-      local body_str = raw:sub(hdr_end + 1):gsub("^\r?\n", "")
+      local body_str = raw:sub(body_start)
 
       for h in hdr_str:gmatch("[^\r\n]+") do
         table.insert(result, h)
@@ -102,7 +112,10 @@ function M.condense_multipart_body(body, content_type)
 
       if hdr_str:find('filename="') and hdr_str:find("Content%-Disposition") then
         local fn = hdr_str:match('filename="([^"]*)"') or "unknown"
-        table.insert(result, string.format("[file: %s, %d bytes]", fn, #body_str))
+        -- The part text still carries the CRLF that precedes the next
+        -- delimiter; counting it reported an 11-byte upload as 12–15 bytes.
+        local size = #(body_str:gsub("\r\n$", ""):gsub("\n$", ""))
+        table.insert(result, string.format("[file: %s, %d bytes]", fn, size))
       elseif #body_str > 500 then
         table.insert(result, text.truncate(body_str, 500, { ellipsis = "…" })
           .. "\n... [truncated, " .. #body_str .. " bytes]")
