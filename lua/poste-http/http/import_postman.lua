@@ -50,7 +50,9 @@ end
 --- @return string body
 --- @return string|nil content_type  injected when the caller set no header
 local function parse_body(request_body)
-  if not request_body then return "", nil end
+  -- A Postman request with `"body": null` reaches here as vim.NIL (userdata,
+  -- truthy in Lua): indexing it raised "attempt to index a userdata value".
+  if type(request_body) ~= "table" then return "", nil end
   local mode = request_body.mode or ""
   if mode == "raw" then
     -- Raw is a string by spec; a drifted table/number would flow into

@@ -359,4 +359,16 @@ describe("postman import: form bodies and query encoding", function()
     assert.is_true(ok, "a table value must not raise")
     assert.truthy(blocks[1]:match("cfg="))
   end)
+
+  it("treats a null body as no body", function()
+    -- JSON `"body": null` decodes to vim.NIL, which is truthy userdata;
+    -- indexing it crashed the importer.
+    local ok, blocks = pcall(postman._test_parse_item, one_item({
+      method = "POST",
+      url = "https://h/n",
+      body = vim.NIL,
+    }), {})
+    assert.is_true(ok, "a null body must not raise")
+    assert.truthy(blocks[1]:match("POST https://h/n"))
+  end)
 end)
