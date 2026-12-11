@@ -9,6 +9,17 @@ local hover_tracker = nil
 -- still differ.
 M._random_seeded = false
 
+--- Percent-encode one URL component with the RFC 3986 unreserved set.
+--- `vim.uri_encode` leaves `&`, `=`, `+` and `/` alone; each of those
+--- changes how a query/form component is parsed.
+--- @param s string
+--- @return string
+function M.url_encode(s)
+  return (s:gsub("[^%w%-_.~]", function(c)
+    return string.format("%%%02X", c:byte())
+  end))
+end
+
 --- Convert a resolved variable value into the text injected into a request.
 --- Strings pass through, numbers/booleans use their printable form, tables
 --- become JSON (so a `{{var}}` in a JSON body stays valid JSON instead of

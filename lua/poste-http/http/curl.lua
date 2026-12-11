@@ -12,13 +12,8 @@ local function read_import_file(path)
   return table.concat(lines, "\n")
 end
 
---- Percent-encode like curl --data-urlencode: everything outside the
---- RFC 3986 unreserved set, with space as %20.
-local function urlencode(s)
-  return (s:gsub("[^%w%-_.~]", function(c)
-    return string.format("%%%02X", c:byte())
-  end))
-end
+--- Percent-encode like curl --data-urlencode (RFC 3986 unreserved set).
+local urlencode = require("poste-http.util").url_encode
 
 --- curl --data-urlencode piece forms: `name=value`, `=content`, `content`,
 --- and the file forms `name@file` / `@file` / `name>file` / `>file` whose

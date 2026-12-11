@@ -1,5 +1,6 @@
 local notify = require("poste-http.ui.notify").notify
 local block_boundary = require("poste-http.http.block_boundary")
+local util = require("poste-http.util")
 local M = {}
 
 --- Percent-encode a query / urlencoded-form component using the strict
@@ -14,20 +15,15 @@ local M = {}
 --- @return string
 function M.encode_query_value(value)
   local s = type(value) == "string" and value or M.var_value_string(value)
-  local function encode(segment)
-    return (segment:gsub("[^%w%-_.~]", function(c)
-      return string.format("%%%02X", c:byte())
-    end))
-  end
   local out = {}
   local pos = 1
   while true do
     local s_start, s_end = s:find("{{[^}]+}}", pos)
     if not s_start then
-      out[#out + 1] = encode(s:sub(pos))
+      out[#out + 1] = util.url_encode(s:sub(pos))
       break
     end
-    out[#out + 1] = encode(s:sub(pos, s_start - 1))
+    out[#out + 1] = util.url_encode(s:sub(pos, s_start - 1))
     out[#out + 1] = s:sub(s_start, s_end)
     pos = s_end + 1
   end
