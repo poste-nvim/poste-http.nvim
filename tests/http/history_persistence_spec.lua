@@ -488,4 +488,32 @@ describe("history non-finite numbers (2026-10-28 round)", function()
     assert.is_true(history._write_succeeded(true, true, nil))
     assert.is_false(history._write_succeeded(false, "quota"))
   end)
+
+  it("keeps typed live metadata fields through a persist/load cycle", function()
+    reset()
+    history.add_entry("Typed", {
+      status = 200,
+      body = "b",
+      headers = {},
+      metadata = { method = "GET", file_size = 12, verbose = "log" },
+    })
+    state.http_history = {}
+    history.load()
+    local m = state.http_history[1].response.metadata
+    assert.equals(12, m.file_size, "numeric file_size survives")
+    assert.equals("log", m.verbose, "string field survives")
+  end)
+
+  it("strips an infinite live latency instead of freezing the file", function()
+    reset()
+    history.add_entry("Inf", {
+      status = 200, body = "b", headers = {},
+      latency_ms = 1 / 0,
+      metadata = { method = "GET" },
+    })
+    state.http_history = {}
+    history.load()
+    assert.equals(1, #state.http_history, "the entry still persists")
+    assert.is_nil(state.http_history[1].response.latency_ms)
+  end)
 end)

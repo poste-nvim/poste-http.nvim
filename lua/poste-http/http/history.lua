@@ -326,6 +326,31 @@ local function sanitize_assertion_results(a)
   return a
 end
 
+--- Drop only the values `vim.json.encode` cannot represent (NaN / ±inf),
+--- recursing into nested tables.
+---
+--- The live add_entry path is not a load boundary: its field TYPES are
+--- whatever the executor produced, and a legitimate `metadata.exit_code = 0`
+--- or `file_size = 123` must not be deleted just because a string-only
+--- sanitizer ran. Persisted history re-reads through the strict
+--- sanitize_response/sanitize_metadata below; this only keeps a bad number
+--- from freezing the whole file.
+--- @param value any
+--- @return any
+local function strip_non_finite(value)
+  if type(value) == "number" then
+    if value ~= value or value == math.huge or value == -math.huge then
+      return nil
+    end
+    return value
+  end
+  if type(value) ~= "table" then return value end
+  for k, v in pairs(value) do
+    value[k] = strip_non_finite(v)
+  end
+  return value
+end
+
 --- Load persisted history at startup (idempotent).
 function M.load()
   if not state.config.persist_history then return end
@@ -415,13 +440,12 @@ function M.add_entry(name, response, assertion_results, script_logs, source_file
     source_file = source_file or "",
     -- The response is live (not read from disk), but latency/status can
     -- still arrive as inf/NaN from a stubbed or exotic executor, and
-    -- vim.json.encode raises on those; the same load-boundary sanitizers
-    -- apply here so one bad field cannot freeze persistence.
-    response = sanitize_response(truncate_response(response)),
+    -- vim.json.encode raises on those.
+    response = strip_non_finite(truncate_response(response)),
     assertion_results = assertion_results and vim.deepcopy(assertion_results) or nil,
     script_logs = script_logs and vim.deepcopy(script_logs) or nil,
   }
-  entry.assertion_results = sanitize_assertion_results(entry.assertion_results)
+  entry.assertion_results = strip_non_finite(entry.assertion_results)
   table.insert(state.http_history, 1, entry)
   local max = state.config.http_history_max or state.http_history_max
   if #state.http_history > max then
