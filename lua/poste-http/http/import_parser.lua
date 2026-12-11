@@ -1,6 +1,38 @@
 local notify = require("poste-http.ui.notify").notify
 local M = {}
 
+--- Percent-encode a query / urlencoded-form component using the strict
+--- RFC 3986 unreserved set. `vim.uri_encode` leaves `&`, `=`, `+` and `/`
+--- alone — each of those changes the meaning of a query component, so a
+--- value containing them used to inject extra parameters.
+---
+--- `{{var}}` placeholders must survive verbatim (they are resolved later by
+--- the plugin, not by the server), so the value is split around them and
+--- only the literal segments are encoded.
+--- @param value any
+--- @return string
+function M.encode_query_value(value)
+  local s = type(value) == "string" and value or M.var_value_string(value)
+  local function encode(segment)
+    return (segment:gsub("[^%w%-_.~]", function(c)
+      return string.format("%%%02X", c:byte())
+    end))
+  end
+  local out = {}
+  local pos = 1
+  while true do
+    local s_start, s_end = s:find("{{[^}]+}}", pos)
+    if not s_start then
+      out[#out + 1] = encode(s:sub(pos))
+      break
+    end
+    out[#out + 1] = encode(s:sub(pos, s_start - 1))
+    out[#out + 1] = s:sub(s_start, s_end)
+    pos = s_end + 1
+  end
+  return table.concat(out)
+end
+
 -- Import sources carry free text (OpenAPI summaries, Postman names) into
 -- line-oriented .http positions. A raw CR/LF in a single-line position
 -- splits the line and the remainder imports as a bogus request line —
@@ -27,7 +59,12 @@ function M.var_value_string(value)
   return one_line(value)
 end
 
-function M.generate_http_block(name, method, url, headers, body, prompts)
+--- Render one request block.
+--- @param content_type string|nil  Content-Type to inject when the caller has
+---   not supplied one and the body is non-empty. Defaults to application/json
+---   (the raw-body case); form importers pass their own so a urlencoded or
+---   multipart body is never labelled as JSON.
+function M.generate_http_block(name, method, url, headers, body, prompts, content_type)
   local lines = {}
   table.insert(lines, "### " .. one_line(name))
   for _, p in ipairs(prompts or {}) do
@@ -49,11 +86,21 @@ function M.generate_http_block(name, method, url, headers, body, prompts)
     -- A body row that starts with ### would be parsed as the next request
     -- block, silently truncating this request. There is no escape in the
     -- .http grammar, so refuse the import instead of writing a broken file.
-    if body:find("\n###") or body:match("^###") then
+    -- `block_boundary.is_separator` accepts leading whitespace; matching only
+    -- a column-zero "###" let an indented separator import and then silently
+    -- split the request at run time.
+    local has_separator = false
+    for _, line in ipairs(vim.split(body, "\n", { plain = true })) do
+      if vim.trim(line):match("^###") then
+        has_separator = true
+        break
+      end
+    end
+    if has_separator then
       return nil, "request body contains a ### separator line; cannot import losslessly"
     end
     if not has_content_type then
-      table.insert(lines, "Content-Type: application/json")
+      table.insert(lines, "Content-Type: " .. (content_type or "application/json"))
     end
     table.insert(lines, "")
     table.insert(lines, body)
@@ -237,7 +284,7 @@ function M.collect_parameters(openapi_params, path_params, spec)
           -- here. (Header params with an enum used to emit no header at
           -- all — the prompt line existed, the request was missing it.)
           if in_location == "query" then
-            table.insert(query_parts, name .. "={{" .. name .. "}}")
+            table.insert(query_parts, M.encode_query_value(name) .. "={{" .. name .. "}}")
           elseif in_location == "header" then
             table.insert(headers, { key = name, value = "{{" .. name .. "}}" })
           end
@@ -246,7 +293,8 @@ function M.collect_parameters(openapi_params, path_params, spec)
             table.insert(headers, { key = name, value = "{{" .. name .. "}}" })
             table.insert(url_vars, { name = name, value = str_example })
           elseif in_location == "query" then
-            table.insert(query_parts, name .. "=" .. str_example)
+            table.insert(query_parts, M.encode_query_value(name) .. "="
+              .. M.encode_query_value(str_example))
             table.insert(url_vars, { name = name, value = str_example })
           elseif in_location == "path" then
             table.insert(url_vars, { name = name, value = str_example })

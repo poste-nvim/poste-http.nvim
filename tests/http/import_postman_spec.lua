@@ -16,7 +16,7 @@ local function render(spec)
   -- module as the same shape a real import would see.
   local items = type(spec.item) == "table" and spec.item or {}
   for _, item in ipairs(items) do
-    local result = postman._test_parse_item(item, vars)
+    local result = postman._test_parse_item(item, vars, vars)
     if result then
       for _, b in ipairs(result) do
         blocks[#blocks + 1] = b
@@ -66,7 +66,7 @@ describe("postman import", function()
     assert.equals(nil, text:match("remember=true"), "disabled body param must not be sent")
   end)
 
-  it("renders urlencoded bodies on one line and formdata parts as lines", function()
+  it("renders urlencoded bodies on one line and formdata as real multipart", function()
     local spec = {
       info = { name = "Body Shapes" },
       item = {
@@ -87,7 +87,12 @@ describe("postman import", function()
       },
     }
     local text = render(spec)
-    assert.truthy(text:match("a=1"), "plain formdata part")
+    -- The old import emitted a bare `a=1` line while labelling it
+    -- multipart/form-data, so no server could parse the part.
+    assert.truthy(text:match('Content%-Disposition: form%-data; name="a"'),
+      "text part carries a Content-Disposition header")
+    assert.truthy(text:match("Content%-Type: multipart/form%-data; boundary="),
+      "the boundary in the header matches the body delimiters")
     assert.truthy(text:match("< upload%.bin"), "file part becomes a < path ref")
   end)
 
@@ -308,5 +313,50 @@ describe("postman import: variable key types (2026-11-03 round)", function()
 
     os.remove(spec_path)
     vim.fn.delete(out_dir, "rf")
+  end)
+end)
+
+describe("postman import: form bodies and query encoding", function()
+  local function one_item(request)
+    return { name = "R", request = request }
+  end
+
+  it("labels a urlencoded body with the form content-type, not JSON", function()
+    local blocks = postman._test_parse_item(one_item({
+      method = "POST",
+      url = "https://h/f",
+      body = { mode = "urlencoded", urlencoded = { { key = "a", value = "1" } } },
+    }), {})
+    local text = blocks[1]
+    assert.truthy(text:match("Content%-Type: application/x%-www%-form%-urlencoded"))
+    assert.falsy(text:match("application/json"))
+  end)
+
+  it("keeps query placeholders literal and percent-encodes delimiters", function()
+    local blocks = postman._test_parse_item(one_item({
+      method = "GET",
+      url = { raw = "https://h/search", query = {
+        { key = "q", value = "a b" },
+        { key = "tag", value = "x&y" },
+        { key = "ref", value = "{{term}}" },
+      } },
+    }), {})
+    local line = blocks[1]:match("GET ([^\n]+)")
+    assert.truthy(line:match("q=a%%20b"), "space encoded, got " .. tostring(line))
+    assert.truthy(line:match("tag=x%%26y"), "& encoded, got " .. tostring(line))
+    assert.truthy(line:match("ref={{term}}"), "placeholder stays literal, got " .. tostring(line))
+  end)
+
+  it("stringifies table-valued urlencoded params instead of crashing", function()
+    local ok, blocks = pcall(postman._test_parse_item, one_item({
+      method = "POST",
+      url = "https://h/f",
+      body = { mode = "urlencoded", urlencoded = {
+        { key = "a", value = "1" },
+        { key = "cfg", value = { nested = true } },
+      } },
+    }), {})
+    assert.is_true(ok, "a table value must not raise")
+    assert.truthy(blocks[1]:match("cfg="))
   end)
 end)

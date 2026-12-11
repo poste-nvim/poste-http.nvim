@@ -1349,16 +1349,21 @@ describe("import_parser hostile spec shapes (2026-11-03 round)", function()
       { name = "flags", ["in"] = "query", schema = { type = "array", example = { true, false } } },
       { name = "payload", ["in"] = "query", schema = { type = "object", example = { ok = true, nested = { count = 2 } } } },
     }, {}, spec)
+    -- Query values are percent-encoded so a `&`/`=` inside a JSON literal
+    -- cannot split the parameter (the decoded value still round-trips).
     assert.are_same({
       "enabled=true",
       "disabled=false",
       "count=3",
       "label=hello",
-      "flags=[true,false]",
+      "flags=%5Btrue%2Cfalse%5D",
     }, { unpack(query_parts, 1, 5) })
     local payload_prefix, payload_json = query_parts[6]:match("^(payload=)(.*)$")
     assert.are_equal("payload=", payload_prefix)
-    assert.are_same({ ok = true, nested = { count = 2 } }, vim.json.decode(payload_json))
+    assert.are_same({ ok = true, nested = { count = 2 } },
+      vim.json.decode((payload_json:gsub("%%(%x%x)", function(h)
+        return string.char(tonumber(h, 16))
+      end))))
     assert.are_equal("[true,false]", url_vars[5].value)
     assert.are_same({ ok = true, nested = { count = 2 } }, vim.json.decode(url_vars[6].value))
   end)

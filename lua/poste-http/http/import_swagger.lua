@@ -55,7 +55,8 @@ local function parse_operation(spec, path, method, operation)
           if type(example) ~= "string" and type(example) ~= "number" then
             example = (resolved.type == "string" and "string" or "0")
           end
-          table.insert(query_parts, resolved.name .. "=" .. tostring(example))
+          table.insert(query_parts, import_parser.encode_query_value(resolved.name)
+            .. "=" .. import_parser.encode_query_value(tostring(example)))
         end
       end
     end

@@ -16,12 +16,12 @@ local function resolve_postman_var(value, vars)
   return tostring(value)
 end
 
-local function parse_url(request_url)
+local function parse_url(request_url, vars)
   if not request_url then return "", {} end
   if type(request_url) == "string" then
-    return request_url, {}
+    return resolve_postman_var(request_url, vars), {}
   end
-  local raw = request_url.raw or ""
+  local raw = resolve_postman_var(request_url.raw or "", vars)
   local query_parts = {}
   local query = request_url.query
   if type(query) == "table" then
@@ -30,8 +30,12 @@ local function parse_url(request_url)
       -- .http request line would silently send what the collection author
       -- switched off.
       if type(q) == "table" and not q.disabled then
-        local key = q.key or ""
-        local value = q.value or ""
+        -- A value with a space / `&` / `#` used to inject itself into the
+        -- request line verbatim, changing the query or the fragment. Encode
+        -- the components; `{{var}}` stays literal so the runtime resolver
+        -- draws it per run instead of one baked-in value.
+        local key = import_parser.encode_query_value(q.key or "")
+        local value = import_parser.encode_query_value(q.value or "")
         table.insert(query_parts, key .. "=" .. value)
       end
     end
@@ -43,49 +47,77 @@ local function parse_url(request_url)
   return raw, {}
 end
 
+--- @return string body
+--- @return string|nil content_type  injected when the caller set no header
 local function parse_body(request_body)
-  if not request_body then return "" end
+  if not request_body then return "", nil end
   local mode = request_body.mode or ""
   if mode == "raw" then
     -- Raw is a string by spec; a drifted table/number would flow into
     -- generate_http_block and crash its line concat.
     local raw = request_body.raw
-    return (type(raw) == "string") and raw or ""
+    return (type(raw) == "string") and raw or "", nil
   elseif mode == "urlencoded" then
     local parts = {}
     local entries = request_body.urlencoded
     for _, p in ipairs(type(entries) == "table" and entries or {}) do
       if type(p) == "table" and not p.disabled then
-        table.insert(parts, (p.key or "") .. "=" .. (p.value or ""))
+        -- Table-valued params are legal Postman data; concatenating one
+        -- raised "attempt to concatenate a table value" and aborted the
+        -- import.
+        local key = import_parser.encode_query_value(p.key or "")
+        local value = import_parser.encode_query_value(p.value or "")
+        table.insert(parts, key .. "=" .. value)
       end
     end
-    return table.concat(parts, "&")
+    return table.concat(parts, "&"), "application/x-www-form-urlencoded"
   elseif mode == "formdata" then
-    local parts = {}
+    -- A multipart body needs delimiters that match its Content-Type; a bare
+    -- `a=1` line under multipart/form-data (what the old import produced) is
+    -- sent as opaque text and no server parses it as form fields.
+    local boundary = string.format("----PosteBoundary%08x%04x",
+      os.time(), math.floor(os.clock() * 65536) % 65536)
+    local parts = { "--" .. boundary }
+    local function add_part(p)
+      local name = import_parser.var_value_string(p.key or ""):gsub('"', "'")
+      local srcs = p.src
+      if type(srcs) ~= "table" then srcs = { srcs } end
+      local files = {}
+      for _, src in ipairs(srcs) do
+        if type(src) == "string" and src ~= "" then files[#files + 1] = src end
+      end
+      if #files > 0 then
+        for _, src in ipairs(files) do
+          local filename = vim.fn.fnamemodify(src, ":t"):gsub('"', "'")
+          table.insert(parts, string.format(
+            'Content-Disposition: form-data; name="%s"; filename="%s"', name, filename))
+          table.insert(parts, "")
+          table.insert(parts, "< " .. src)
+          table.insert(parts, "--" .. boundary)
+        end
+      else
+        table.insert(parts, string.format('Content-Disposition: form-data; name="%s"', name))
+        table.insert(parts, "")
+        table.insert(parts, import_parser.var_value_string(p.value or ""))
+        table.insert(parts, "--" .. boundary)
+      end
+    end
     local entries = request_body.formdata
     for _, p in ipairs(type(entries) == "table" and entries or {}) do
       if type(p) == "table" and not p.disabled then
-        if p.type == "file" then
-          -- Postman v2.1 gives multi-file uploads src as an ARRAY of paths;
-          -- a bare `(p.src or "")` concatenated the table and crashed.
-          -- One `< path` line per file, matching how the request would send.
-          local srcs = p.src
-          if type(srcs) ~= "table" then srcs = { srcs } end
-          for _, src in ipairs(srcs) do
-            if type(src) == "string" and src ~= "" then
-              table.insert(parts, "< " .. src)
-            end
-          end
-        else
-          table.insert(parts, (p.key or "") .. "=" .. (p.value or ""))
-        end
+        -- Postman v2.1 gives multi-file uploads src as an ARRAY of paths;
+        -- a bare `(p.src or "")` concatenated the table and crashed. Text
+        -- values are raw content, not URL components: stringify (tables as
+        -- JSON) but do not percent-encode.
+        add_part(p)
       end
     end
-    return table.concat(parts, "\n")
+    parts[#parts] = "--" .. boundary .. "--"
+    return table.concat(parts, "\n"), "multipart/form-data; boundary=" .. boundary
   elseif mode == "file" then
-    return "< " .. (request_body.file and request_body.file.src or "")
+    return "< " .. (request_body.file and request_body.file.src or ""), nil
   end
-  return ""
+  return "", nil
 end
 
 local function parse_item(item, vars, collection_vars)
@@ -115,8 +147,7 @@ local function parse_item(item, vars, collection_vars)
   local method = (type(req.method) == "string" and req.method ~= "") and req.method or "GET"
   local name = item.name or (method .. " Request")
 
-  local url, _ = parse_url(req.url)
-  url = resolve_postman_var(url, vars)
+  local url, _ = parse_url(req.url, vars)
 
   local headers = {}
   local header_list = req.header
@@ -129,9 +160,9 @@ local function parse_item(item, vars, collection_vars)
     end
   end
 
-  local body = parse_body(req.body)
+  local body, body_content_type = parse_body(req.body)
 
-  local block = import_parser.generate_http_block(name, method, url, headers, body)
+  local block = import_parser.generate_http_block(name, method, url, headers, body, nil, body_content_type)
   if not block then return nil end
   return { block }
 end
