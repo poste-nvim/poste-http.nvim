@@ -417,3 +417,21 @@ describe("magic_var", function()
     assert.equals("string", type(util.magic_var("uuid")))
   end)
 end)
+
+describe("util.url_encode", function()
+  it("encodes every reserved delimiters that change query/form parsing", function()
+    -- `vim.uri_encode` leaves & = + / alone, which splits one component into
+    -- several params, so the shared helper must escape them.
+    assert.equals("a%20b%26c%3Dd", util.url_encode("a b&c=d"))
+    assert.equals("a%2Bb", util.url_encode("a+b"))
+    assert.equals("a%2Fb", util.url_encode("a/b"))
+  end)
+
+  it("leaves the RFC 3986 unreserved set intact", function()
+    assert.equals("AZaz09-_.~", util.url_encode("AZaz09-_.~"))
+  end)
+
+  it("UTF-8 encodes bytes rather than mangling the codepoint", function()
+    assert.equals("%E4%B8%AD", util.url_encode("中"))
+  end)
+end)
