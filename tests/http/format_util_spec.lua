@@ -261,3 +261,25 @@ describe("format.util.attachment_filename", function()
     assert.matches("^download_%d+_%d+_%d+%.png$", fn)
   end)
 end)
+
+-- Regression round: empty-object fidelity, sub-byte sizes, trailing-newline
+-- JSON, all reached from ordinary server responses.
+describe("format.util response-shape edge cases", function()
+  it("keeps an empty JSON object distinct from an empty array", function()
+    assert.equals("{}", fmt_util.json_pretty(vim.json.decode("{}")))
+    assert.equals("[]", fmt_util.json_pretty(vim.json.decode("[]")))
+    assert.equals('{\n  "a": {},\n  "b": []\n}',
+      fmt_util.json_pretty(vim.json.decode('{"a":{},"b":[]}')))
+  end)
+
+  it("renders sub-byte sizes as 0 B, not a wrapped TB value", function()
+    for _, v in ipairs({ 0.25, 0.5, 0.9, 0.999 }) do
+      assert.equals("0 B", fmt_util.human_size(v))
+    end
+  end)
+
+  it("pretty-prints compact JSON that ends with a newline", function()
+    assert.equals('{\n  "a": 1\n}', fmt_util.pretty_body('{"a":1}\n'))
+    assert.equals('{\n  "a": 1\n}', fmt_util.pretty_body('{"a":1}\r\n'))
+  end)
+end)

@@ -59,7 +59,9 @@ end
 --- @return string
 function M.human_size(bytes)
   if type(bytes) ~= "number" then return "0 B" end
-  if bytes == 0 then return "0 B" end
+  -- Below one byte math.log is negative and the unit index wraps
+  -- (0.5 rendered as "512.0 TB"); the integer branch also floors it to 0.
+  if bytes < 1 then return "0 B" end
   -- Non-finite (1e999 decodes to math.huge): log(inf) is inf, so the unit
   -- lookup would miss and `%.1f` would print "inf"/"nan". Clamp to the
   -- largest unit with a sane value instead.
@@ -160,6 +162,12 @@ function M.json_pretty(value, indent)
   local indent_str = string.rep("  ", indent)
   local indent_str_inner = string.rep("  ", indent + 1)
   if type(value) == "table" then
+    -- `vim.json.decode("{}")` tags the table as an empty dict while a
+    -- decoded `[]` is a list. Without this the array heuristic saw
+    -- #value == 0 and rewrote an empty JSON object as "[]".
+    if next(value) == nil and vim.islist(value) == false then
+      return "{}"
+    end
     local is_array = true
     local max_idx = 0
     for k, _ in pairs(value) do
@@ -250,7 +258,13 @@ end
 --- Try to pretty-print JSON body; return as-is if not JSON or if already formatted
 function M.pretty_body(body, content_type)
   if type(body) ~= "string" or body == "" then return "" end
-  if not body:find("\n") and (type(content_type) ~= "string" or content_type:find("json") or body:sub(1, 1) == "{" or body:sub(1, 1) == "[") then
+  -- A trailing newline is common server framing, not proof of pretty
+  -- printing: `{"a":1}\n` skipped the reformat. Only interior newlines
+  -- mark a body as already formatted.
+  local trimmed = vim.trim(body)
+  if not trimmed:find("\n", 1, true)
+      and (type(content_type) ~= "string" or content_type:find("json")
+        or trimmed:sub(1, 1) == "{" or trimmed:sub(1, 1) == "[") then
     local ok, decoded = pcall(vim.json.decode, body)
     if ok and decoded then
       return M.json_pretty(decoded)
