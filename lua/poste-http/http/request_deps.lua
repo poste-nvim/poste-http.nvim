@@ -30,26 +30,6 @@ local get_nested_value = nested_access.get_nested_value
 
 local request_response_cache = {}
 
---- Convert a resolved request-variable value into the text to inject into content.
---- Strings → as-is, numbers/booleans → tostring, tables → JSON, other → ""
---- A Lua table (JSON object/array) must be encoded as JSON so it becomes part
---- of a JSON body instead of a "table: 0x..." string.
-local function value_to_http_string(val)
-  local t = type(val)
-  if t == "string" then
-    return val
-  elseif t == "number" or t == "boolean" then
-    return tostring(val)
-  elseif t == "table" then
-    -- vim.NIL is a userdata, never a table: `type(vim.NIL) == "table"` is
-    -- always false, so no NIL check is needed in this branch (a NIL value
-    -- falls through to the "" below).
-    local ok, encoded = pcall(vim.json.encode, val)
-    if ok then return encoded end
-    return tostring(val)
-  end
-  return ""
-end
 local _chain_dep_set = {}
 local _chain_dep_order = {}
 
@@ -454,7 +434,7 @@ local function execute_deps_for_block(opts)
         -- (URL-encoding, base64), which a string replacement would treat
         -- as a capture reference
         resolved_block = resolved_block:gsub(vim.pesc(ref.full),
-          function() return value_to_http_string(value) end)
+          function() return util.value_to_http_string(value) end)
       else
         state.log("WARN", string.format("Could not resolve variable: %s", ref.full))
       end
@@ -472,7 +452,7 @@ local function execute_deps_for_block(opts)
           local value = resolve_request_variable(ref.norm or ref.full:sub(3, -3), request_response_cache)
           if value ~= nil then
             line = line:gsub(vim.pesc(ref.full),
-              function() return value_to_http_string(value) end)
+              function() return util.value_to_http_string(value) end)
           end
         end
       end
@@ -679,7 +659,7 @@ M.run_dep_post_scripts = run_dep_post_scripts
 
 M._dep_chain = nil
 M._resolve_request_variable = resolve_request_variable
-M.value_to_http_string = value_to_http_string
+M.value_to_http_string = util.value_to_http_string
 
 M._resolve_request_variables_impl = resolve_request_variables_impl
 M._resolve_content_dependencies_impl = resolve_content_dependencies_impl

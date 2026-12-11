@@ -9,6 +9,25 @@ local hover_tracker = nil
 -- still differ.
 M._random_seeded = false
 
+--- Convert a resolved variable value into the text injected into a request.
+--- Strings pass through, numbers/booleans use their printable form, tables
+--- become JSON (so a `{{var}}` in a JSON body stays valid JSON instead of
+--- becoming `table: 0x...`), and everything else is empty.
+--- @param value any
+--- @return string
+function M.value_to_http_string(value)
+  local t = type(value)
+  if t == "string" then
+    return value
+  elseif t == "number" or t == "boolean" then
+    return tostring(value)
+  elseif t == "table" then
+    local ok, encoded = pcall(vim.json.encode, value)
+    if ok then return encoded end
+  end
+  return ""
+end
+
 --- Seed the global PRNG exactly once per session (a no-op afterwards).
 function M.seed_random()
   if M._random_seeded then return end

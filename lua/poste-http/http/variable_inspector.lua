@@ -148,15 +148,6 @@ local function collect_entries(buf, cursor_line)
       if a.order ~= b.order then return a.order < b.order end
       return (a.line or 0) < (b.line or 0)
     end)
-    local active = true
-    for i = #varents, 1, -1 do
-      if active then
-        varents[i].active = true
-        active = false
-      else
-        varents[i].active = false
-      end
-    end
   end
 
   local sorted_names = {}
@@ -347,8 +338,8 @@ end
 --- Collect variable entries for a buffer at the given cursor line.
 --- @param buf number
 --- @param cursor_line number
---- @return table, table  entries map (name → array of entries, last = active),
----   sorted_names (rows in display order, priority then name)
+--- @return table, table  entries map (name → entries sorted by priority,
+---   first one wins), sorted_names (rows in display order, priority then name)
 function M.collect_entries(buf, cursor_line)
   return collect_entries(buf, cursor_line)
 end

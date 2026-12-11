@@ -93,17 +93,10 @@ function VarResolver:_resolve_magic(name)
 end
 
 local function value_to_string(v)
-  local t = type(v)
-  if t == "string" then
-    return v
-  elseif t == "number" or t == "boolean" then
-    return tostring(v)
-  elseif t == "table" and v ~= vim.NIL then
-    local ok, encoded = pcall(vim.json.encode, v)
-    if ok then return encoded end
-    return tostring(v)
-  end
-  return ""
+  -- vim.NIL must render empty, not `null`: it stands for "no value" at the
+  -- display/inspect boundary (see vars_spec's value_to_string contract).
+  if v == vim.NIL then return "" end
+  return util.value_to_http_string(v)
 end
 
 -- Inspectors and renderers outside this module (nav.show_var_value) need the

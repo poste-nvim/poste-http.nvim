@@ -4,6 +4,7 @@
 --- the pure file/value helpers are used by import.lua (index building),
 --- import_lua.lua (Lua data imports) and import_exec.lua (execution), so
 --- they live in one dependency-free module. Pure functions, no state.
+local util = require("poste-http.util")
 local M = {}
 
 --- Parse a single line for import directive.
@@ -128,22 +129,8 @@ function M.read_file(path)
 end
 
 --- Convert a Lua value to an HTTP string representation.
---- Numbers → tostring, strings → as-is, tables → JSON, booleans → tostring, nil → ""
 --- @param val any
 --- @return string
-function M.value_to_http_string(val)
-  local t = type(val)
-  if t == "string" then
-    return val
-  elseif t == "number" or t == "boolean" then
-    return tostring(val)
-  elseif t == "table" then
-    local ok, encoded = pcall(vim.json.encode, val)
-    if ok then return encoded end
-    return ""
-  else
-    return ""
-  end
-end
+M.value_to_http_string = util.value_to_http_string
 
 return M
