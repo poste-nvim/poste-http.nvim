@@ -111,3 +111,21 @@ describe("format_file: body boundaries", function()
     assert.equals(out, format_file.format(out), "formatting must be idempotent")
   end)
 end)
+
+describe("format_file: placeholder collisions", function()
+  it("keeps a literal marker-shaped string distinct from a real {{var}}", function()
+    -- The fixed marker spelling collided with user text: the gsub(..., 1)
+    -- restore then replaced the literal with the VARIABLE (and vice versa).
+    local src = table.concat({
+      "### T",
+      "POST https://h",
+      "Content-Type: application/json",
+      "",
+      '{"b": "__POSTE_VAR_U_1__", "c": {{v}}}',
+      "",
+    }, "\n")
+    local out = format_file.format(src)
+    assert.truthy(out:find('"b": "__POSTE_VAR_U_1__"', 1, true), out)
+    assert.truthy(out:find('"c": {{v}}', 1, true), out)
+  end)
+end)

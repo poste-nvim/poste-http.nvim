@@ -14,14 +14,28 @@ local function fix_json_commas(text)
   end))
 end
 
+--- A placeholder prefix that does not occur in `body`. The fixed
+--- "__POSTE_VAR_" spelling collided with a body that already contained a
+--- marker-shaped literal: the restore then swapped the user's text and the
+--- variable. Picking a fresh prefix is deterministic and needs no state.
+local function marker_prefix(body)
+  local prefix = "__POSTE_VAR_"
+  while body:find(prefix, 1, true) do
+    prefix = "_" .. prefix
+  end
+  return prefix
+end
+
+--- Format one JSON payload, preserving `{{var}}` placeholders.
 local function format_json_body(body)
   if not body or body == "" then return body end
   local trimmed = vim.trim(body)
   if trimmed:sub(1, 1) ~= "{" and trimmed:sub(1, 1) ~= "[" then return body end
 
+  local prefix = marker_prefix(body)
   -- Replace {{var}} references with JSON-valid placeholders.
-  -- Quoted (inside string): "{{var}}" → '"__POSTE_VAR_Q_N__"'
-  -- Unquoted (as value): {{var}} → '"__POSTE_VAR_U_N__"'
+  -- Quoted (inside string): "{{var}}" → '"<prefix>Q_N__"'
+  -- Unquoted (as value): {{var}} → '"<prefix>U_N__"'
   local quoted_ph = {}
   local unquoted_ph = {}
   local q_idx = 0
@@ -29,12 +43,12 @@ local function format_json_body(body)
   local stripped = body:gsub('"{{.-}}"', function(m)
     q_idx = q_idx + 1
     table.insert(quoted_ph, m)
-    return '"__POSTE_VAR_Q_' .. q_idx .. '__"'
+    return '"' .. prefix .. 'Q_' .. q_idx .. '__"'
   end)
   stripped = stripped:gsub("{{.-}}", function(m)
     u_idx = u_idx + 1
     table.insert(unquoted_ph, m)
-    return '"__POSTE_VAR_U_' .. u_idx .. '__"'
+    return '"' .. prefix .. 'U_' .. u_idx .. '__"'
   end)
 
   local ok, decoded = pcall(vim.json.decode, stripped)
@@ -48,13 +62,13 @@ local function format_json_body(body)
   if not ok then return body end
   local formatted = format_util.json_pretty(decoded)
 
-  -- Restore unquoted {{var}} first (replace "__POSTE_VAR_U_N__" with {{var}})
+  -- Restore unquoted {{var}} first.
   for i, ph in ipairs(unquoted_ph) do
-    formatted = formatted:gsub('"__POSTE_VAR_U_' .. i .. '__"', function() return ph end, 1)
+    formatted = formatted:gsub('"' .. prefix .. 'U_' .. i .. '__"', function() return ph end, 1)
   end
-  -- Restore quoted {{var}} (replace "__POSTE_VAR_Q_N__" with "{{var}}")
+  -- Restore quoted {{var}}.
   for i, ph in ipairs(quoted_ph) do
-    formatted = formatted:gsub('"__POSTE_VAR_Q_' .. i .. '__"', function() return ph end, 1)
+    formatted = formatted:gsub('"' .. prefix .. 'Q_' .. i .. '__"', function() return ph end, 1)
   end
   return formatted
 end
