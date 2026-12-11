@@ -1438,3 +1438,29 @@ describe("execute_run_directive error threading (2026-11-03 round)", function()
     assert.matches("Cannot read file", tostring(done.err))
   end)
 end)
+
+describe("import_parser.resolve_schema ref chains (2026-12-11 round)", function()
+  local parser = require("poste-http.http.import_parser")
+
+  it("follows a multi-hop $ref chain to the concrete schema", function()
+    local spec = {
+      components = { schemas = {
+        Pet = { ["$ref"] = "#/components/schemas/Animal" },
+        Animal = { type = "string", default = "Rex" },
+      } },
+    }
+    local resolved = parser.resolve_schema({ ["$ref"] = "#/components/schemas/Pet" }, spec)
+    assert.equals("string", resolved and resolved.type)
+    assert.equals("Rex", parser.schema_to_example({ ["$ref"] = "#/components/schemas/Pet" }, spec))
+  end)
+
+  it("does not loop forever on a cyclic $ref chain", function()
+    local spec = { components = { schemas = {
+      A = { ["$ref"] = "#/components/schemas/B" },
+      B = { ["$ref"] = "#/components/schemas/A" },
+    } } }
+    local ok, resolved = pcall(parser.resolve_schema, { ["$ref"] = "#/components/schemas/A" }, spec)
+    assert.is_true(ok)
+    assert.is_table(resolved)
+  end)
+end)

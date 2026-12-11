@@ -139,13 +139,29 @@ function M.resolve_ref(ref, spec)
   return current
 end
 
+--- Resolve a schema through any chain of `$ref`s.
+---
+--- One hop was not enough: a spec whose `Pet` is itself `#/…/Animal` left
+--- the caller holding another `$ref` table, so every field example came out
+--- empty. Cycles are cut by tracking the refs seen in this chain (a
+--- repeated ref is returned unresolved, which schema_to_example treats as
+--- an empty object).
+--- @param schema any
+--- @param spec table|nil
+--- @return any
 function M.resolve_schema(schema, spec)
   -- Non-tables (a scalar parameter entry, a schema of 42) are not
   -- indexable: they used to crash on schema["$ref"]. Pass them through —
   -- schema_to_example treats a scalar as its own example.
   if type(schema) ~= "table" then return schema end
-  if schema["$ref"] then
-    return M.resolve_ref(schema["$ref"], spec)
+  local seen = {}
+  while type(schema) == "table" and schema["$ref"] do
+    local ref = schema["$ref"]
+    if type(ref) ~= "string" or seen[ref] then break end
+    seen[ref] = true
+    local resolved = M.resolve_ref(ref, spec)
+    if resolved == nil then break end
+    schema = resolved
   end
   return schema
 end
