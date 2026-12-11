@@ -124,6 +124,13 @@ describe("history.format_list_line", function()
     assert.not_matches("\n", line)
     assert.matches("alpha beta", line)
   end)
+
+  it("renders an out-of-range timestamp as blank, not nil.000", function()
+    -- os.date returns nil for a finite but unrepresentable epoch (1e300);
+    -- string.format then printed the literal "nil.000".
+    local line = history.format_list_line(entry("Huge", { latency_ms = 5, time = 1e300 }), 53)
+    assert.not_matches("nil", line)
+  end)
 end)
 
 describe("history list window navigation", function()
