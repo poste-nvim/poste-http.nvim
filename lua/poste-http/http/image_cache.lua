@@ -216,6 +216,35 @@ local function curl_argv(url, tmp)
   return cmd
 end
 
+--- Commit a completed download: move it into the cache when TTL caching is
+--- enabled, otherwise keep the temp file for the caller. Shared by the sync
+--- and async downloaders — the rename has to treat `pcall(os.rename)`'s
+--- SECOND return as the success signal, or a delivered preview points at a
+--- path that does not exist.
+--- @return string path, boolean cached
+local function commit_download(tmp, cache_path, ttl)
+  if ttl and ttl > 0 and cache_path then
+    local ok, err = pcall(os.rename, tmp, cache_path)
+    if ok and err then
+      M.unregister_temp_file(tmp)
+      return cache_path, true
+    end
+  end
+  -- Delivered but not cache-eligible: keep the file for the caller and let
+  -- the next cleanup sweep remove it.
+  M.mark_temp_file_done(tmp)
+  return tmp, false
+end
+
+--- A stale cached copy still renders better than nothing when a re-download
+--- fails.
+local function stale_cache_path(cache_path)
+  if cache_path and vim.fn.filereadable(cache_path) == 1 then
+    return cache_path
+  end
+  return nil
+end
+
 local temp_download_seq = 0
 
 local function new_temp_download_path(cache_dir, ct)
@@ -264,24 +293,11 @@ function M.download_image_url(url)
   if vim.v.shell_error ~= 0 then
     M.unregister_temp_file(tmp)
     pcall(os.remove, tmp)
-    -- Download failed → fall back to a stale cached copy if we have one
-    if cache_path and vim.fn.filereadable(cache_path) == 1 then
-      return cache_path, ct
-    end
-    return nil, ct
+    return stale_cache_path(cache_path), ct
   end
 
-  if ttl and ttl > 0 and cache_path then
-    local ok, err = pcall(os.rename, tmp, cache_path)
-    if ok and err then
-      M.unregister_temp_file(tmp)
-      return cache_path, ct
-    end
-  end
-  -- Delivered but not cache-eligible: keep the file for the caller and let
-  -- the next cleanup sweep remove it.
-  M.mark_temp_file_done(tmp)
-  return tmp, ct
+  local path = commit_download(tmp, cache_path, ttl)
+  return path, ct
 end
 
 --- Async twin of download_image_url: identical cache/TTL/stale-fallback
@@ -306,35 +322,17 @@ function M.download_image_url_async(url, on_done)
   local tmp = new_temp_download_path(cache_dir, ct)
   M.register_temp_file(tmp)
 
-  local stale_or_nil = function()
-    if cache_path and vim.fn.filereadable(cache_path) == 1 then
-      return cache_path
-    end
-    return nil
-  end
-
   local ok_job, job = pcall(vim.fn.jobstart, curl_argv(url, tmp), {
     on_exit = function(_, exit_code)
       vim.schedule(function()
         if exit_code ~= 0 then
           M.unregister_temp_file(tmp)
           pcall(os.remove, tmp)
-          on_done(stale_or_nil(), ct)
+          on_done(stale_cache_path(cache_path), ct)
           return
         end
-        if ttl and ttl > 0 and cache_path then
-          -- os.rename reports failure as nil, err (pcall itself succeeds);
-          -- treating the pcall flag as success returned a nonexistent path.
-          local ok, err = pcall(os.rename, tmp, cache_path)
-          if ok and err then
-            M.unregister_temp_file(tmp)
-            on_done(cache_path, ct)
-            return
-          end
-        end
-        -- Delivered but not cache-eligible: next cleanup sweep removes it.
-        M.mark_temp_file_done(tmp)
-        on_done(tmp, ct)
+        local path = commit_download(tmp, cache_path, ttl)
+        on_done(path, ct)
       end)
     end,
   })
@@ -342,7 +340,7 @@ function M.download_image_url_async(url, on_done)
   if not ok_job or not job or job <= 0 then
     M.unregister_temp_file(tmp)
     pcall(os.remove, tmp)
-    vim.schedule(function() on_done(stale_or_nil(), ct) end)
+    vim.schedule(function() on_done(stale_cache_path(cache_path), ct) end)
     return false
   end
   return true
