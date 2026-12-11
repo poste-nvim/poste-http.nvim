@@ -169,7 +169,11 @@ local function persist()
   local file = history_file()
   local ok_dir, _ = pcall(vim.fn.mkdir, vim.fn.fnamemodify(file, ":h"), "p")
   if not ok_dir then return end
-  local fd, err = io.open(file, "w")
+  -- Write to a sibling temp file and rename over the target: opening the
+  -- live file with "w" truncates it before the write, so a disk-full or
+  -- quota failure used to destroy the last good history.
+  local tmp = file .. ".tmp"
+  local fd, err = io.open(tmp, "w")
   if not fd then
     if state.log then state.log("WARN", "history persist failed: " .. tostring(err)) end
     return
@@ -178,10 +182,19 @@ local function persist()
   -- add_entry runs on keymap paths with no outer pcall. Check both shapes —
   -- the old code only looked at the pcall flag, so a nil return was silent.
   local write_ok, w_err = write_succeeded(pcall(fd.write, fd, payload))
-  if not write_ok and state.log then
-    state.log("WARN", "history persist failed: " .. tostring(w_err))
+  local close_ok = pcall(fd.close, fd)
+  if not (write_ok and close_ok) then
+    pcall(os.remove, tmp)
+    if state.log then
+      state.log("WARN", "history persist failed: " .. tostring(w_err or "close failed"))
+    end
+    return
   end
-  pcall(fd.close, fd)
+  local rename_ok = os.rename(tmp, file)
+  if not rename_ok then
+    pcall(os.remove, tmp)
+    if state.log then state.log("WARN", "history persist failed: cannot replace " .. file) end
+  end
 end
 
 --- Strings-only fields on a persisted response. `format_view` concatenates,
@@ -334,7 +347,12 @@ function M.load()
     -- type(e.id) == "number": one corrupt id ("abc" from a hand-edited
     -- file) threw on `e.id > max_id` and the wrapping pcall silently
     -- dropped EVERY entry from that point on.
-    if e and type(e) == "table" and type(e.id) == "number" then
+    -- `1e999` in a hand-edited file decodes to math.huge, which is still a
+    -- "number": it survived the old type check and became the id counter,
+    -- after which every encode failed and the file froze permanently.
+    local id = e and type(e) == "table" and as_number(e.id) or nil
+    if id and id > 0 and id == math.floor(id) then
+      e.id = id
       -- The inner fields also came from disk (hand-editable, written by
       -- older versions): the detail views index them as tables/strings
       -- (response.headers ipairs, response.body length, metadata table,
@@ -382,18 +400,28 @@ end
 local _detail_cursor = {}
 
 function M.add_entry(name, response, assertion_results, script_logs, source_file)
-  state.http_history_id_counter = state.http_history_id_counter + 1
+  -- Self-heal a counter poisoned by an old build (or a stub): an infinite
+  -- counter would make every subsequent encode fail.
+  if not as_number(state.http_history_id_counter) then
+    state.http_history_id_counter = 0
+  end
+  state.http_history_id_counter = math.floor(state.http_history_id_counter) + 1
   local sec, usec = now()
   local entry = {
     id = state.http_history_id_counter,
-    name = name,
+    name = single_line(name),
     time = sec,
     time_usec = usec,
     source_file = source_file or "",
-    response = truncate_response(response),
+    -- The response is live (not read from disk), but latency/status can
+    -- still arrive as inf/NaN from a stubbed or exotic executor, and
+    -- vim.json.encode raises on those; the same load-boundary sanitizers
+    -- apply here so one bad field cannot freeze persistence.
+    response = sanitize_response(truncate_response(response)),
     assertion_results = assertion_results and vim.deepcopy(assertion_results) or nil,
     script_logs = script_logs and vim.deepcopy(script_logs) or nil,
   }
+  entry.assertion_results = sanitize_assertion_results(entry.assertion_results)
   table.insert(state.http_history, 1, entry)
   local max = state.config.http_history_max or state.http_history_max
   if #state.http_history > max then
@@ -421,8 +449,13 @@ end
 --- from taking the list window down anyway.
 local function format_timestamp(time, usec)
   if type(time) ~= "number" then return "" end
-  local ms = type(usec) == "number" and math.floor(usec / 1000) or 0
-  return string.format("%s.%03d", os.date("%H:%M:%S", time), ms)
+  local ms = 0
+  if as_number(usec) then ms = math.floor(usec / 1000) end
+  -- os.date returns nil (it does not raise) for a finite but out-of-range
+  -- epoch such as 1e300; "%s.%03d" then rendered the literal "nil.000".
+  local stamp = os.date("%H:%M:%S", time)
+  if not stamp then return "" end
+  return string.format("%s.%03d", stamp, ms)
 end
 
 local function entry_method(entry)

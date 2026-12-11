@@ -276,7 +276,9 @@ describe("history.apply_jq_filter", function()
     assert.is_true(applied)
     assert.is_true(e._jq.is_filtered)
     assert.equals(".a", e._jq.query)
-    assert.truthy(vim.api.nvim_buf_get_lines(pane, 0, -1, false)[1]:match('"a"'))
+    -- The pane renders the pretty-printed result: a trailing newline no
+    -- longer suppresses reformatting, so the body spans several lines.
+    assert.truthy(table.concat(vim.api.nvim_buf_get_lines(pane, 0, -1, false), "\n"):match('"a": 1'))
     assert.equals(0, #notify_calls)
   end)
 end)
