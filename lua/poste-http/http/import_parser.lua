@@ -1,4 +1,5 @@
 local notify = require("poste-http.ui.notify").notify
+local block_boundary = require("poste-http.http.block_boundary")
 local M = {}
 
 --- Percent-encode a query / urlencoded-form component using the strict
@@ -91,7 +92,7 @@ function M.generate_http_block(name, method, url, headers, body, prompts, conten
     -- split the request at run time.
     local has_separator = false
     for _, line in ipairs(vim.split(body, "\n", { plain = true })) do
-      if vim.trim(line):match("^###") then
+      if block_boundary.is_separator(line) then
         has_separator = true
         break
       end
