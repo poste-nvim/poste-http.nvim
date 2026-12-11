@@ -2,7 +2,7 @@
 
 A Neovim plugin for executing HTTP requests from `.http` files.
 
-**Standalone** — Requires `curl`, [snacks.nvim](https://github.com/folke/snacks.nvim), and a C compiler (`cc`/`gcc`) on your system.
+**Standalone** — Requires `curl` and a C compiler (`cc`/`gcc`) on your system.
 
 Parsers are compiled automatically on first `setup()` call. No build hooks needed.
 
@@ -14,7 +14,7 @@ Parsers are compiled automatically on first `setup()` call. No build hooks neede
 {
   "poste-nvim/poste-http.nvim",
   dependencies = {
-    "folke/snacks.nvim",
+    "folke/snacks.nvim", -- optional: richer picker UI
   },
   config = function()
     require("poste-http").setup()
@@ -84,7 +84,9 @@ require("poste-http").setup({
 - Neovim 0.11 or later (the bundled tree-sitter parsers use ABI 14)
 - `curl` available in PATH
 - C compiler (`cc` or `gcc`) — for tree-sitter parser compilation
-- [snacks.nvim](https://github.com/folke/snacks.nvim) — used for the prompt/picker UI (variable selectors, environment switching, etc.)
+- `grpcurl` / `websocat` — optional, for `GRPC` / `WEBSOCKET` requests
+- [snacks.nvim](https://github.com/folke/snacks.nvim) — optional; without it the
+  built-in float picker (`ui/picker.lua`) handles environment/variable selection
 
 ## License
 
