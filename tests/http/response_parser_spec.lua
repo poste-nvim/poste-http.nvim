@@ -278,6 +278,16 @@ describe("parse_response cookies", function()
     assert.equals("dark", r.cookies[2].value)
   end)
 
+  it("keeps semicolons inside a quoted Set-Cookie value", function()
+    local f = write_headers_file('HTTP/1.1 200 OK\nSet-Cookie: token="a;b"; Path=/\n\n')
+    local r = parser.parse_response(f, {}, {}, nil, "GET", "https://x", nil)
+    os.remove(f)
+    assert.equals(1, #r.cookies)
+    assert.equals("token", r.cookies[1].name)
+    assert.equals('"a;b"', r.cookies[1].value)
+    assert.equals("/", r.cookies[1].path)
+  end)
+
   it("collects Set-Cookie headers from intermediate redirect hops", function()
     -- curl -D dumps one header block per followed hop; only the last block
     -- is the final response, but a cookie set by a 3xx hop still applies.
@@ -303,5 +313,14 @@ describe("parse_response cookies", function()
     assert.equals(1, #r.cookies)
     assert.equals("sid", r.cookies[1].name)
     assert.equals("new", r.cookies[1].value)
+  end)
+
+  it("drops a cookie deleted by a later hop", function()
+    local f = write_headers_file(
+      "HTTP/1.1 302 Found\nSet-Cookie: sid=old\n\n" ..
+      "HTTP/1.1 200 OK\nSet-Cookie: sid=; Max-Age=0\n\n")
+    local r = parser.parse_response(f, {}, {}, nil, "GET", "https://x", nil)
+    os.remove(f)
+    assert.equals(0, #r.cookies)
   end)
 end)

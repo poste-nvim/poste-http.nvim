@@ -60,13 +60,22 @@ local function http_reason(status)
 end
 
 local function parse_set_cookie(header_value)
-  local cookie = { name = "", value = "", domain = "", path = "/", expires = nil, http_only = false, secure = false }
+  local cookie = {
+    name = "", value = "", domain = "", path = "/", expires = nil,
+    max_age = nil, http_only = false, secure = false,
+  }
   -- Value may be empty ("sid=; Max-Age=0" clears a cookie), so match [^;]* not [^;]+.
-  local name, value = header_value:match("^%s*([^=]+)=([^;]*)")
+  --
+  -- A quoted value may legally contain `;`, so split attributes only after
+  -- the closing quote. The old `[^;]*` truncated `token="a;b"` to `"a`.
+  local name, value, attrs = header_value:match('^%s*([^=]+)=(".*")(.*)$')
+  if not name then
+    name, value, attrs = header_value:match("^%s*([^=]+)=([^;]*)(.*)$")
+  end
   if not name then return nil end
   cookie.name = vim.trim(name)
   cookie.value = vim.trim(value)
-  for attr in header_value:gmatch(";%s*([^;]+)") do
+  for attr in (attrs or ""):gmatch(";%s*([^;]+)") do
     local attr_name = vim.trim(attr)
     local attr_val = true
     local eq_pos = attr_name:find("=")
@@ -81,6 +90,8 @@ local function parse_set_cookie(header_value)
       cookie.path = attr_val
     elseif lower == "expires" then
       cookie.expires = attr_val
+    elseif lower == "max-age" then
+      cookie.max_age = tonumber(attr_val)
     elseif lower == "httponly" then
       cookie.http_only = true
     elseif lower == "secure" then
@@ -88,6 +99,11 @@ local function parse_set_cookie(header_value)
     end
   end
   return cookie
+end
+
+--- Deleted cookies are absent from the jar, not present with an empty value.
+local function is_deleted_cookie(cookie)
+  return cookie.max_age ~= nil and cookie.max_age <= 0
 end
 
 local function split_header_blocks(headers_text)
@@ -181,7 +197,11 @@ local function extract_cookies_across_hops(blocks)
       if not by_name[c.name] then
         table.insert(order, c.name)
       end
-      by_name[c.name] = c
+      if is_deleted_cookie(c) then
+        by_name[c.name] = nil
+      else
+        by_name[c.name] = c
+      end
     end
   end
   local cookies = {}
