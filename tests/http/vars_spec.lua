@@ -336,6 +336,20 @@ describe("chained @var references", function()
     resolver.file_vars = { a = "{{b}}", b = "{{a}}" }
     assert.equals("{{a}}", resolver:substitute("{{a}}"))
   end)
+
+  it("leaves a self-expanding cycle literal instead of growing it", function()
+    local resolver = vars.new()
+    resolver.file_vars = { self = "x{{self}}y" }
+    assert.equals("x{{self}}y", resolver:substitute("{{self}}"))
+  end)
+
+  it("keeps one resolver's cycle from poisoning another variable", function()
+    local resolver = vars.new()
+    resolver.file_vars = { a = "{{b}}", b = "{{a}}", c = "{{a}}" }
+    assert.equals("{{a}}", resolver:substitute("{{a}}"))
+    assert.equals("{{b}}", resolver:substitute("{{b}}"))
+    assert.equals("{{a}}", resolver:substitute("{{c}}"))
+  end)
 end)
 
 describe("hostile env.json / var-name shapes (2026-10-06 round)", function()

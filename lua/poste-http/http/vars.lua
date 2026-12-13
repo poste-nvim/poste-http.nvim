@@ -103,19 +103,54 @@ end
 -- same table→JSON / NIL→empty normalization substitute() uses.
 M.value_to_string = value_to_string
 
+--- Expand one ref, recursively. `stack` is the active expansion path: a
+--- re-entered name keeps its placeholder literal, so cycles terminate
+--- without poisoning independent occurrences of the same variable.
+--- `blocked` is shared with substitute()'s retry loop: a name that hit a
+--- cycle must stay literal across passes, or each pass expands it again.
+local CYCLE = {}
+local function expand_ref(resolver, name, stack, blocked)
+  if stack[name] then
+    blocked[name] = true
+    return CYCLE
+  end
+  local raw, found = resolver:_lookup_raw(name)
+  if not found then
+    local magic = resolver:_resolve_magic(name)
+    if magic ~= nil then return magic end
+    return nil
+  end
+  if type(raw) ~= "string" then return raw end
+
+  stack[name] = true
+  local result = raw:gsub("{{([^}]+)}}", function(ref)
+    local v = expand_ref(resolver, vim.trim(ref), stack, blocked)
+    if v ~= nil and v ~= CYCLE then return value_to_string(v) end
+    return "{{" .. ref .. "}}"
+  end)
+  stack[name] = nil
+  return result
+end
+
+--- Replace `{{name}}` refs in `input`. Values are expanded recursively, so
+--- one pass is enough; the second pass only verifies that no new placeholder
+--- was produced by a magic value.
 function VarResolver:substitute(input)
   -- Mirror the family contract (poste-mq vars.expand): non-string input
   -- passes through untouched instead of crashing on `result:gsub`.
   if type(input) ~= "string" then return input end
+  local blocked = {}
   local result = input
-  for _ = 1, 20 do
+  for _ = 1, 2 do
     -- `next_result`, not `next` — a local named `next` shadows the global.
     local next_result = result:gsub("{{([^}]+)}}", function(var_name)
       -- Trim the captured name: poste-mq trims inside resolve_expr, and
       -- `{{ host }}` reads the same to a human — the un-trimmed lookup made
       -- the spaced spelling silently unresolved while `{{host}}` worked.
-      local v = self:resolve(vim.trim(var_name))
-      if v ~= nil then return value_to_string(v) end
+      local name = vim.trim(var_name)
+      if blocked[name] then return "{{" .. var_name .. "}}" end
+      local v = expand_ref(self, name, {}, blocked)
+      if v ~= nil and v ~= CYCLE then return value_to_string(v) end
       -- Unresolved refs keep their ORIGINAL text (spacing included), so the
       -- unresolved-variable gate and the error report echo what's written.
       return "{{" .. var_name .. "}}"
