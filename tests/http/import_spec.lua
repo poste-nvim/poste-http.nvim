@@ -1340,6 +1340,15 @@ describe("import_parser hostile spec shapes (2026-11-03 round)", function()
     assert.equals("opt=good", query_parts[1])
   end)
 
+  it("collect_parameters ignores nil holes in a drifted enum list", function()
+    local _, query_parts, _, _, prompts = parser.collect_parameters({
+      { name = "mode", ["in"] = "query", schema = { type = "string", enum = { "fast", nil, "slow" } } },
+    }, {}, spec)
+    assert.equals(1, #prompts, "the usable enum values still become a prompt")
+    assert.equals(1, #query_parts)
+    assert.equals("mode={{mode}}", query_parts[1])
+  end)
+
   it("collect_parameters emits JSON literals and nested objects as literal examples", function()
     local _, query_parts, url_vars = parser.collect_parameters({
       { name = "enabled", ["in"] = "query", schema = { type = "boolean", example = true } },

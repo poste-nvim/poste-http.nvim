@@ -132,7 +132,8 @@ export -f run_one_spec
 export PLENARY_PATH FAIL_DIR
 
 find tests -name '*_spec.lua' | sort | \
-    xargs -P "$(sysctl -n hw.ncpu 2>/dev/null || nproc)" -I{} bash -c 'run_one_spec "$@" || exit 1' _ {}
+    xargs -P "$(sysctl -n hw.ncpu 2>/dev/null || nproc)" -I{} bash -c 'run_one_spec "$@" || exit 1' _ {} \
+    || true
 TOTAL=$(find tests -name '*_spec.lua' | wc -l | tr -d ' ')
 FAILURES=$(find "$FAIL_DIR" -type f | wc -l | tr -d ' ')
 

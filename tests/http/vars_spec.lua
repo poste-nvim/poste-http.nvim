@@ -343,6 +343,13 @@ describe("chained @var references", function()
     assert.equals("x{{self}}y", resolver:substitute("{{self}}"))
   end)
 
+  it("keeps a two-variable cycle bounded in resolve_deep", function()
+    local resolver = vars.new()
+    resolver.file_vars = { a = "{{b}}x", b = "{{a}}y" }
+    local expanded = resolver:resolve_deep("a", {})
+    assert.equals("{{a}}yx", expanded)
+  end)
+
   it("keeps one resolver's cycle from poisoning another variable", function()
     local resolver = vars.new()
     resolver.file_vars = { a = "{{b}}", b = "{{a}}", c = "{{a}}" }

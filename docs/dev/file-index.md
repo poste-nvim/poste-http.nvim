@@ -74,7 +74,7 @@ that hand-rolled floats used to apply unevenly).
 | `ws_session.lua` | Interactive WebSocket session — live frames, send/close keymaps, `state.live_session` |
 | `format/messages.lua` | Messages view formatter — WebSocket frame transcript to lines |
 | `block_operators.lua` | Extract `# @name value` operator comments from a request block |
-| `response.lua` | Canonical response helpers — protocol-aware `ok` flag and `is_error` |
+| `response.lua` | Canonical response helpers — protocol-aware `ok` flag, `is_error`, `is_transport_error`, shared executor error shape |
 | `curl_exec.lua` | Build curl args, spawn via `jobstart`, temp file management; single JSON body normalization point before the body file is written |
 | `response_parser.lua` | Parse curl `-D` headers, status, cookies, stderr verbose |
 | `file_include.lua` | Expand `< path` directives in body |
@@ -135,6 +135,7 @@ that hand-rolled floats used to apply unevenly).
 | `scripts.lua` | Pre-request script execution (`< {% %}`) |
 | `assertions.lua` | Post-request assertion execution (`> {% %}`) |
 | `script_block.lua` | Shared `< {% %}`/`> {% %}` block extraction (used by scripts.lua + assertions.lua) |
+| `script_response.lua` | Typed response proxy shared by assertion and orchestration scripts — case-insensitive headers, lazy JSON body |
 | `script_sandbox.lua` | Shared sandbox env builder (whitelisted stdlibs, curated `os` without execute/io, + injected API) |
 | `orchestration.lua` | SCRIPT-block orchestration: `client.run()` coroutine scheduler + typed responses |
 | `errors.lua` | Structured pre/post-request error collection + Error tab formatting/highlights |
