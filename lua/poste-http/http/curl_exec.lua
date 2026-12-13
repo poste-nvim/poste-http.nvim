@@ -26,8 +26,12 @@ function M.execute(opts, callback)
 
   local method = opts.method or "GET"
   local url = opts.url or ""
-  local headers = opts.headers or {}
-  local body = opts.body or ""
+  -- Public boundary: option shapes reach here from direct runs, executors,
+  -- imports and tests. `ipairs` on a scalar raises, and so does `gsub` on a
+  -- non-string body; a request with no usable header/body is still a valid
+  -- request, so degrade the malformed field to empty instead of aborting.
+  local headers = type(opts.headers) == "table" and opts.headers or {}
+  local body = type(opts.body) == "string" and opts.body or ""
   local buf_dir = opts.buf_dir or ""
   local cookie_jar = opts.cookie_jar
   local timeout = opts.timeout or 30000

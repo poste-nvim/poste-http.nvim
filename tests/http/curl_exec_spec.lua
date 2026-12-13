@@ -109,6 +109,28 @@ describe("curl_exec.execute", function()
     assert.matches("No URL", result.error)
   end)
 
+  it("degrades non-table headers instead of raising from ipairs", function()
+    local ok = pcall(curl_exec.execute, {
+      method = "GET",
+      url = "https://example.com",
+      headers = 42,
+    }, function() end)
+    assert.is_true(ok)
+    assert.matches("curl", captured_args)
+    assert.is_nil(captured_args:match("%-H"))
+  end)
+
+  it("degrades a non-string body to an empty body", function()
+    local ok = pcall(curl_exec.execute, {
+      method = "POST",
+      url = "https://example.com",
+      body = 42,
+    }, function() end)
+    assert.is_true(ok)
+    assert.matches("curl", captured_args)
+    assert.is_nil(captured_args:match("%-%-data%-binary"))
+  end)
+
   it("returns error when jobstart fails", function()
     vim.fn.jobstart = function() return -1 end
     local result
