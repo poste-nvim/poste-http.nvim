@@ -314,6 +314,36 @@ describe("postman import: variable key types (2026-11-03 round)", function()
     os.remove(spec_path)
     vim.fn.delete(out_dir, "rf")
   end)
+
+  it("serialises object-valued variables in env.json instead of table addresses", function()
+    local spec_path = os.tmpname() .. ".json"
+    local out_dir = os.tmpname() .. "-out"
+    os.remove(out_dir)
+    local fd = io.open(spec_path, "w")
+    fd:write(vim.json.encode({
+      info = { name = "Object Var" },
+      variable = {
+        { key = "cfg", value = { region = "cn", retries = 2 } },
+        { key = "plain", value = "x" },
+      },
+      item = { { name = "Ping", request = { method = "GET", url = "https://h/ping" } } },
+    }))
+    fd:close()
+
+    local result, err = postman.import_spec(spec_path, out_dir)
+    assert.is_truthy(result, "import must survive, got: " .. tostring(err))
+    local env_fd = io.open(out_dir .. "/env.json", "r")
+    local env = env_fd:read("*a")
+    env_fd:close()
+    assert.falsy(env:find("table: 0x", 1, true), "object values must not stringify to addresses")
+    local decoded = vim.json.decode(env)
+    assert.equals("cn", decoded.dev.cfg.region)
+    assert.equals(2, decoded.dev.cfg.retries)
+    assert.equals("x", decoded.dev.plain)
+
+    os.remove(spec_path)
+    vim.fn.delete(out_dir, "rf")
+  end)
 end)
 
 describe("postman import: form bodies and query encoding", function()

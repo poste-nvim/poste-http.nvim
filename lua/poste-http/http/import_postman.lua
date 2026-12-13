@@ -229,7 +229,14 @@ function M.import_spec(spec_path, out_dir)
   local http_content = file_vars_str .. table.concat(blocks, "\n")
   local env_vars = {}
   for k, v in pairs(vars) do
-    env_vars[k] = tostring(v):gsub("^\"(.*)\"$", "%1")
+    if type(v) == "string" then
+      env_vars[k] = v:gsub("^\"(.*)\"$", "%1")
+    else
+      -- Postman variables may hold objects/arrays/numbers/booleans. The old
+      -- tostring() wrote `table: 0x...` into env.json, making the imported
+      -- environment unusable; env.json is JSON, so preserve the value shape.
+      env_vars[k] = v
+    end
   end
   local env_json = import_parser.generate_env_json("dev", env_vars)
 
