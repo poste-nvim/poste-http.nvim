@@ -63,7 +63,7 @@ function M.get_buffer_cache(buf)
   local body_started = false
 
   local function start_block(line, i)
-    local name = vim.trim(line:match("^%s*###%s*(.*)") or "")
+    local name = block_boundary.request_name(line) or ""
     current_block = {
       name = name,
       start_line = i,
