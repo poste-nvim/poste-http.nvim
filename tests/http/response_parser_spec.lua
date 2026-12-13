@@ -323,4 +323,16 @@ describe("parse_response cookies", function()
     os.remove(f)
     assert.equals(0, #r.cookies)
   end)
+
+  it("re-adds a deleted cookie once when a later hop sets it again", function()
+    local f = write_headers_file(
+      "HTTP/1.1 302 Found\nSet-Cookie: sid=old\n\n" ..
+      "HTTP/1.1 302 Found\nSet-Cookie: sid=; Max-Age=0\n\n" ..
+      "HTTP/1.1 200 OK\nSet-Cookie: sid=new\n\n")
+    local r = parser.parse_response(f, {}, {}, nil, "GET", "https://x", nil)
+    os.remove(f)
+    assert.equals(1, #r.cookies)
+    assert.equals("sid", r.cookies[1].name)
+    assert.equals("new", r.cookies[1].value)
+  end)
 end)

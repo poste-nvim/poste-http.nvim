@@ -194,12 +194,18 @@ local function extract_cookies_across_hops(blocks)
   for _, block in ipairs(blocks) do
     local parsed = parse_header_block(block)
     for _, c in ipairs(extract_cookies(parsed.headers)) do
-      if not by_name[c.name] then
-        table.insert(order, c.name)
-      end
       if is_deleted_cookie(c) then
+        for i, name in ipairs(order) do
+          if name == c.name then
+            table.remove(order, i)
+            break
+          end
+        end
         by_name[c.name] = nil
       else
+        if not by_name[c.name] then
+          table.insert(order, c.name)
+        end
         by_name[c.name] = c
       end
     end
