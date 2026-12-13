@@ -57,6 +57,38 @@ error("top-level boom")
   end)
 end)
 
+describe("run_assertions response.body JSON values", function()
+  local function body_script()
+    return [[
+client.test("body decoded", function()
+  client.assert(response.body ~= nil, "body must not be nil")
+  client.assert(type(response.body) == "boolean" or type(response.body) == "number",
+    "expected a JSON scalar, got " .. type(response.body))
+end)
+]]
+  end
+
+  it("keeps a literal false body as false, not the raw string", function()
+    local result = assertions.run_assertions({ status = 200, body = "false" }, body_script())
+    assert.equals(0, result.failed, table.concat(result.tests[1] and result.tests[1].errors or {}, " | "))
+  end)
+
+  it("keeps a zero body as a number", function()
+    local result = assertions.run_assertions({ status = 200, body = "0" }, body_script())
+    assert.equals(0, result.failed, table.concat(result.tests[1] and result.tests[1].errors or {}, " | "))
+  end)
+
+  it("normalises a literal null body to nil without redecoding forever", function()
+    local ok, result = pcall(assertions.run_assertions, { status = 200, body = "null" }, [[
+client.test("null is nil", function()
+  client.assert(response.body == nil, "JSON null normalises to nil")
+end)
+]])
+    assert.is_true(ok, "null body must not recurse: " .. tostring(result))
+    assert.equals(0, result.failed)
+  end)
+end)
+
 describe("response.headers lookups", function()
   local response = {
     status = 200,

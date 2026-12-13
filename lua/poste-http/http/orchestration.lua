@@ -7,8 +7,8 @@
 --- request completes, so scripts read as sequential code.
 local import = require("poste-http.http.import")
 local state = require("poste-http.state")
-local util = require("poste-http.util")
 local script_sandbox = require("poste-http.http.script_sandbox")
+local script_response = require("poste-http.http.script_response")
 
 local M = {}
 
@@ -17,56 +17,7 @@ local M = {}
 --- @param raw table  Raw response from the curl pipeline
 --- @return table
 function M.build_response(raw)
-  local headers = {}
-  if raw.headers then
-    for _, pair in ipairs(raw.headers) do
-      if type(pair[1]) == "string" then
-        headers[pair[1]:lower()] = pair[2]
-      end
-    end
-  end
-
-  local raw_body = raw.body
-  local decoded = nil
-
-  return setmetatable({
-    status = raw.status,
-    status_text = raw.status_text,
-    headers = setmetatable(headers, {
-      __index = function(t, k)
-        if type(k) ~= "string" then return nil end
-        return rawget(t, k:lower())
-      end,
-    }),
-    latency_ms = raw.latency_ms,
-    content_type = raw.content_type,
-    url = raw.url,
-    cookies = raw.cookies,
-    protocol = raw.protocol,
-    ok = raw.ok,
-    metadata = raw.metadata,
-  }, {
-    __index = function(t, k)
-      if k == "body" then
-        if decoded == nil then
-          local ok, parsed = pcall(vim.json.decode, raw_body)
-          if ok then
-            decoded = util.json_to_table(parsed)
-            if decoded == nil then
-              -- JSON `null` (or anything json_to_table flattens to nil):
-              -- hand back the raw text so the body is never nil AND the
-              -- sentinel above stops re-decoding on every access.
-              decoded = raw_body
-            end
-          else
-            decoded = raw_body
-          end
-        end
-        return decoded
-      end
-      return rawget(t, k)
-    end,
-  })
+  return script_response.wrap(raw)
 end
 
 --- Run orchestration script code with client.run support.

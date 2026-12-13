@@ -1,8 +1,8 @@
 --- Test assertions (> {% ... %} syntax): extraction, sandboxed execution, formatting.
 local state = require("poste-http.state")
-local util = require("poste-http.util")
 local script_block = require("poste-http.http.script_block")
 local script_sandbox = require("poste-http.http.script_sandbox")
+local script_response = require("poste-http.http.script_response")
 
 local M = {}
 
@@ -50,55 +50,7 @@ function M.run_assertions(response_data, code, script_vars)
   local assertion_raised = false
   script_vars = script_vars or { variables = {}, env = {} }
 
-  -- Build case-insensitive headers table
-  local headers = {}
-  if type(response_data.headers) == "table" then
-    for _, pair in ipairs(response_data.headers) do
-      if type(pair) == "table" and type(pair[1]) == "string" then
-        headers[pair[1]:lower()] = pair[2]
-      end
-    end
-  end
-
-  -- Build response object with lazy JSON body decoding
-  local raw_body = response_data.body
-  local decoded_body = nil
-  local response = setmetatable({
-    status = response_data.status,
-    headers = setmetatable(headers, {
-      __index = function(t, k)
-        -- A raw table returns nil for nil/non-string keys; without this
-        -- guard the metatable turned `response.headers[nil]` in a user
-        -- script into "attempt to index a nil value (k)".
-        if type(k) ~= "string" then return nil end
-        return rawget(t, k:lower())
-      end,
-    }),
-    latency_ms = response_data.latency_ms,
-    content_type = response_data.content_type,
-    url = response_data.url,
-  }, {
-    __index = function(t, k)
-      if k == "body" then
-        if decoded_body == nil then
-          local ok, parsed = pcall(vim.json.decode, raw_body)
-          if ok then
-            decoded_body = util.json_to_table(parsed)
-            if decoded_body == nil then
-              -- JSON `false`/`null` decode to falsy here; the old
-              -- `ok and parsed` check treated a literal `false` body as a
-              -- decode failure and served the raw STRING instead.
-              decoded_body = raw_body
-            end
-          else
-            decoded_body = raw_body
-          end
-        end
-        return decoded_body
-      end
-      return rawget(t, k)
-    end,
-  })
+  local response = script_response.wrap(response_data)
 
   -- Build request object (for post-request scripting within assertion blocks)
   local request = {

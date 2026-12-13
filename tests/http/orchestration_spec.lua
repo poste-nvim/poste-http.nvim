@@ -63,6 +63,22 @@ describe("orchestration.build_response", function()
     local resp = orchestration.build_response({ status = 200, body = "plain text" })
     assert.are_equal("plain text", resp.body)
   end)
+
+  it("keeps a literal false body as false", function()
+    local resp = orchestration.build_response({ status = 200, body = "false" })
+    assert.is_false(resp.body)
+  end)
+
+  it("keeps a zero body as a number", function()
+    local resp = orchestration.build_response({ status = 200, body = "0" })
+    assert.are_equal(0, resp.body)
+  end)
+
+  it("normalises a literal null body to nil without redecoding forever", function()
+    local ok, resp = pcall(orchestration.build_response, { status = 200, body = "null" })
+    assert.is_true(ok)
+    assert.is_nil(resp.body)
+  end)
 end)
 
 describe("orchestration.run_script", function()
