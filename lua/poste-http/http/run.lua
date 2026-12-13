@@ -20,6 +20,7 @@ local errors = require("poste-http.http.errors")
 local global_headers = require("poste-http.http.global_headers")
 local request_meta = require("poste-http.http.request_meta")
 local block_operators = require("poste-http.http.block_operators")
+local block_boundary = require("poste-http.http.block_boundary")
 local response_mod = require("poste-http.http.response")
 local notify = require("poste-http.ui.notify").notify
 
@@ -508,13 +509,7 @@ local function prepare_request(ctx, callback)
     -- (assertion extraction, form-data substitution, describe) scans content.
     if block_start then
       local content_lines = vim.split(modified_content, "\n", { plain = true })
-      block_end = #content_lines
-      for i = block_start + 1, #content_lines do
-        if content_lines[i]:match("^%s*###") then
-          block_end = i - 1
-          break
-        end
-      end
+      block_end = block_boundary.block_end(content_lines, block_start)
     end
     ctx.modified_content = modified_content
     ctx.req_line = req_line
