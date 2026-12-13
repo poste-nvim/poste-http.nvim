@@ -623,13 +623,7 @@ resolve_content_dependencies_impl = function(buf, file_path, env_name, content, 
   local requests = M.collect_requests_from_content(content)
 
   local lines = vim.split(content, "\n", { plain = true })
-  local block_end = #lines
-  for i = block_line + 1, #lines do
-    if block_boundary.is_separator(lines[i]) then
-      block_end = i - 1
-      break
-    end
-  end
+  local block_end = block_boundary.block_end(lines, block_line)
   local block_lines = {}
   for i = block_line, block_end do
     table.insert(block_lines, lines[i] or "")
