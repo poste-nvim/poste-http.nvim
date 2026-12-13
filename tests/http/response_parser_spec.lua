@@ -1,5 +1,14 @@
 local parser = require("poste-http.http.response_parser")
 
+--- Write a curl `-D` header dump to a throwaway file.
+local function write_headers_file(text)
+  local path = vim.fn.tempname() .. "_headers"
+  local fd = io.open(path, "w")
+  fd:write(text)
+  fd:close()
+  return path
+end
+
 describe("parse_headers_file", function()
   local parse = parser.parse_headers_file
 
@@ -258,14 +267,6 @@ describe("parse_response effective URL", function()
 end)
 
 describe("parse_response cookies", function()
-  local function write_headers_file(text)
-    local path = vim.fn.tempname() .. "_headers"
-    local fd = io.open(path, "w")
-    fd:write(text)
-    fd:close()
-    return path
-  end
-
   it("keeps a Set-Cookie header with an empty value (cookie clearing)", function()
     local f = write_headers_file("HTTP/1.1 200 OK\nSet-Cookie: sid=; Path=/\nSet-Cookie: theme=dark\n\n")
     local r = parser.parse_response(f, {}, {}, nil, "GET", "https://x", nil)
@@ -334,5 +335,16 @@ describe("parse_response cookies", function()
     assert.equals(1, #r.cookies)
     assert.equals("sid", r.cookies[1].name)
     assert.equals("new", r.cookies[1].value)
+  end)
+end)
+
+describe("parse_response output shapes", function()
+  it("accepts string job-output buffers instead of raising", function()
+    local f = write_headers_file("HTTP/1.1 200 OK\nContent-Type: text/plain\n\n")
+    local r = parser.parse_response(f, "hello", "curl: (0) verbose text", nil, "GET", "https://x", nil)
+    os.remove(f)
+    assert.equals(200, r.status)
+    assert.equals("hello", r.body)
+    assert.matches("verbose text", r.metadata.verbose)
   end)
 end)

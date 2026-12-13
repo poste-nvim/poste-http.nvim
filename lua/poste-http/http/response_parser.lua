@@ -170,6 +170,33 @@ local function parse_headers_file(headers_text)
   return parse_header_block(blocks[#blocks])
 end
 
+--- Join a job-output buffer without assuming its shape.
+--- Executors publish lists of lines; tests and embedders may hand a raw
+--- string (or any scalar) to these public parsers. `table.concat` on a
+--- string raises, which used to take down the whole response path.
+--- @param data any
+--- @param sep string
+--- @return string
+local function join_output(data, sep)
+  if type(data) == "table" then
+    return table.concat(data, sep)
+  end
+  if data == nil then return "" end
+  return tostring(data)
+end
+
+--- Read a whole file as text, or "" when it is missing/unreadable.
+--- @param path string|nil
+--- @return string
+local function read_text_file(path)
+  if not path then return "" end
+  local fd = io.open(path, "r")
+  if not fd then return "" end
+  local text = fd:read("*a")
+  fd:close()
+  return text or ""
+end
+
 local function extract_cookies(headers)
   local cookies = {}
   for _, h in ipairs(headers) do
@@ -234,23 +261,12 @@ function M.parse_response(headers_file, stdout_data, stderr_data, start_hires, m
       fd:close()
     end
   end
-  if body == "" and stdout_data and #stdout_data > 0 then
-    body = table.concat(stdout_data, "\n")
+  if body == "" and stdout_data ~= nil then
+    body = join_output(stdout_data, "\n")
   end
 
-  local verbose = ""
-  if stderr_data and #stderr_data > 0 then
-    verbose = table.concat(stderr_data, "\n")
-  end
-
-  local headers_text = ""
-  if headers_file then
-    local fd = io.open(headers_file, "r")
-    if fd then
-      headers_text = fd:read("*a")
-      fd:close()
-    end
-  end
+  local verbose = join_output(stderr_data, "\n")
+  local headers_text = read_text_file(headers_file)
 
   local parsed = parse_headers_file(headers_text)
 
@@ -344,22 +360,11 @@ function M.parse_error(headers_file, stdout_data, stderr_data, start_hires, meth
       fd:close()
     end
   end
-  if body == "" and stdout_data and #stdout_data > 0 then
-    body = table.concat(stdout_data, "\n")
+  if body == "" and stdout_data ~= nil then
+    body = join_output(stdout_data, "\n")
   end
-  local stderr = ""
-  if stderr_data and #stderr_data > 0 then
-    stderr = table.concat(stderr_data, "\n")
-  end
-
-  local headers_text = ""
-  if headers_file then
-    local fd = io.open(headers_file, "r")
-    if fd then
-      headers_text = fd:read("*a")
-      fd:close()
-    end
-  end
+  local stderr = join_output(stderr_data, "\n")
+  local headers_text = read_text_file(headers_file)
 
   local parsed = parse_headers_file(headers_text)
   local safe_stderr = redact_verbose_headers(stderr)
