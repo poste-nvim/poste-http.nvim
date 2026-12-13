@@ -41,11 +41,16 @@ describe("expand_file_includes", function()
   end)
 
   it("expands ~ paths without leaving the home marker in the open path", function()
-    local home = vim.fn.expand("~")
-    local path = home .. "/.poste-http-file-include-spec"
-    vim.fn.writefile({ "home body" }, path, "b")
-    local out, err = file_include.expand_file_includes("< ~/.poste-http-file-include-spec", tmp)
-    os.remove(path)
+    -- Use an isolated HOME so the test never writes into (or needs write
+    -- access to) the developer's real home directory.
+    local scratch_home = tmp .. "/home"
+    local rel = "file-include-home-" .. vim.fn.getpid() .. "-" .. vim.uv.hrtime() .. ".txt"
+    vim.fn.mkdir(scratch_home, "p")
+    vim.fn.writefile({ "home body" }, scratch_home .. "/" .. rel, "b")
+    local old_home = vim.env.HOME
+    vim.env.HOME = scratch_home
+    local out, err = file_include.expand_file_includes("< ~/" .. rel, tmp)
+    vim.env.HOME = old_home
     assert.is_nil(err)
     assert.equals("home body", out)
   end)
