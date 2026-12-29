@@ -1,5 +1,26 @@
 [
   {
+    "type": "block_operator",
+    "named": true,
+    "fields": {
+      "depends_name": {
+        "multiple": false,
+        "required": true,
+        "types": [
+          {
+            "type": "depends_name",
+            "named": true
+          }
+        ]
+      }
+    }
+  },
+  {
+    "type": "depends_name",
+    "named": true,
+    "fields": {}
+  },
+  {
     "type": "document",
     "named": true,
     "root": true,
@@ -8,6 +29,10 @@
       "multiple": true,
       "required": false,
       "types": [
+        {
+          "type": "block_operator",
+          "named": true
+        },
         {
           "type": "comment",
           "named": true
@@ -307,6 +332,11 @@
         }
       ]
     }
+  },
+  {
+    "type": "multipart_value",
+    "named": true,
+    "fields": {}
   },
   {
     "type": "post_script",
@@ -798,10 +828,6 @@
   },
   {
     "type": "multipart_disposition_key",
-    "named": true
-  },
-  {
-    "type": "multipart_value",
     "named": true
   },
   {

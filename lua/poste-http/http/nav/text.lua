@@ -19,6 +19,28 @@ function M.goto_definition()
   if nav_util.goto_client_run_definition(buf, line_num, col) then
     return
   end
+  -- `# @depends Name` — jump to the `### Name` request block (text-mode
+  -- fallback for when tree-sitter is unavailable).
+  if trimmed:match("^#%s*@depends%s+") then
+    local name = trimmed:match("^#%s*@depends%s+(.+%S)%s*$")
+    if name then
+      local name_col = line_text:find(vim.pesc(name), 1, true)
+      if name_col and col + 1 >= name_col and col + 1 <= name_col + #name then
+        local requests = request_vars.collect_requests(buf)
+        for _, req in ipairs(requests) do
+          if vim.trim(req.name or "") == name then
+            local target_text = vim.api.nvim_buf_get_lines(buf, req.start_line - 1, req.start_line, false)[1] or ""
+            local target_col = (target_text:find(vim.pesc(name), 1, true) or 1) - 1
+            vim.cmd("normal! m'")
+            vim.api.nvim_win_set_cursor(0, { req.start_line, target_col })
+            return
+          end
+        end
+        notify("Definition not found: " .. name, vim.log.levels.WARN)
+        return
+      end
+    end
+  end
   if trimmed:lower():match("^run%s+#") then
     local cword = vim.fn.expand("<cword>")
     local ref = trimmed:match("^[Rr][Uu][Nn]%s+#(.+)$")

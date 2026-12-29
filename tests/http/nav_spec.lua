@@ -440,3 +440,70 @@ describe("nav.ts.goto_definition on {{var}} inside an @var value", function()
     assert.equals(1, cursor[1], "expected the '@now =' definition line")
   end)
 end)
+
+describe("nav gd on # @depends Name", function()
+  local function setup_depends_buf()
+    local lines = {
+      "### Login",
+      "POST /api/login",
+      "",
+      "### Profile",
+      "# @depends Login",
+      "GET /api/profile",
+    }
+    local buf = vim.api.nvim_create_buf(true, true)
+    vim.api.nvim_buf_set_name(buf, vim.fn.tempname() .. ".http")
+    vim.api.nvim_buf_set_lines(buf, 0, -1, false, lines)
+    vim.api.nvim_set_current_buf(buf)
+    vim.bo[buf].filetype = "poste_http"
+    return lines, buf
+  end
+
+  it("nav.ts jumps from the declared name to the ### header", function()
+    local ts_query = require("poste-http.http.ts_query")
+    local lines, buf = setup_depends_buf()
+    if not ts_query.is_available(buf) then
+      pcall(vim.api.nvim_buf_delete, buf, { force = true })
+      return -- parser not installed, skip
+    end
+    vim.treesitter.start(buf, "poste_http")
+    vim.api.nvim_win_set_cursor(0, { 5, (lines[5]:find("Login", 1, true) or 1) - 1 })
+    require("poste-http.http.nav.ts").goto_definition()
+    local cursor = vim.api.nvim_win_get_cursor(0)
+    local line = vim.api.nvim_buf_get_lines(0, cursor[1] - 1, cursor[1], false)[1] or ""
+    pcall(vim.api.nvim_buf_delete, buf, { force = true })
+    pcall(vim.cmd, "bwipeout!")
+    assert.equals(1, cursor[1], "expected the '### Login' header")
+    assert.truthy(line:match("^### Login$"), "expected the '### Login' header, got: " .. line)
+  end)
+
+  it("nav.text jumps from the declared name to the ### header", function()
+    local lines, buf = setup_depends_buf()
+    vim.api.nvim_win_set_cursor(0, { 5, (lines[5]:find("Login", 1, true) or 1) - 1 })
+    require("poste-http.http.nav.text").goto_definition()
+    local cursor = vim.api.nvim_win_get_cursor(0)
+    local line = vim.api.nvim_buf_get_lines(0, cursor[1] - 1, cursor[1], false)[1] or ""
+    pcall(vim.api.nvim_buf_delete, buf, { force = true })
+    pcall(vim.cmd, "bwipeout!")
+    assert.equals(1, cursor[1], "expected the '### Login' header")
+    assert.truthy(line:match("^### Login$"), "expected the '### Login' header, got: " .. line)
+  end)
+
+  it("does not jump when the declared request is missing", function()
+    local buf = vim.api.nvim_create_buf(true, true)
+    vim.api.nvim_buf_set_name(buf, vim.fn.tempname() .. ".http")
+    vim.api.nvim_buf_set_lines(buf, 0, -1, false, {
+      "### Profile",
+      "# @depends Nowhere",
+      "GET /api/profile",
+    })
+    vim.api.nvim_set_current_buf(buf)
+    vim.bo[buf].filetype = "poste_http"
+    vim.api.nvim_win_set_cursor(0, { 2, 11 })
+    require("poste-http.http.nav.text").goto_definition()
+    local cursor = vim.api.nvim_win_get_cursor(0)
+    assert.equals(2, cursor[1], "should stay on the declaration line")
+    pcall(vim.api.nvim_buf_delete, buf, { force = true })
+    pcall(vim.cmd, "bwipeout!")
+  end)
+end)

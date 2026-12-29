@@ -35,6 +35,7 @@ module.exports = grammar({
       $.form_body,
       $.header,
       $.request_line,
+      $.block_operator,
       $.comment,
       $.file_upload,
     ),
@@ -228,6 +229,19 @@ module.exports = grammar({
 
     // ─── Comments ───────────────────────────────────
     comment: $ => token(seq('#', optional(/[^#\n][^\n]*/), NL)),
+
+    // `# @depends <Name>` — a block operator that declares a prerequisite
+    // request (see lua/poste-http/http/request_deps.lua). Kept as its own
+    // node so the referenced request name can be highlighted like a request
+    // name and jumped to with `gd`. More specific than `comment`, so it
+    // wins when both could match.
+    block_operator: $ => seq(
+      token(prec(2, seq('#', /[ \t]+@depends[ \t]+/))),
+      field('depends_name', $.depends_name),
+      NL,
+    ),
+
+    depends_name: $ => /[^\n]+/,
 
     // ─── Scripts ────────────────────────────────────
     pre_script: $ => seq(

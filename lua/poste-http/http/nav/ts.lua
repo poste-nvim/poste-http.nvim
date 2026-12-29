@@ -109,6 +109,34 @@ function M.goto_definition()
     return
   end
 
+  if node_type == "block_operator" or node_type == "depends_name" then
+    -- `# @depends Name` — jump to the `### Name` request block. The
+    -- field holds only the name (the `# @depends ` prefix is outside
+    -- the node), so a match is exact after trim. The cursor may sit on
+    -- the `depends_name` sub-node itself, so handle both node types.
+    local name_node = node_type == "depends_name"
+      and node
+      or (node:child_by_field_name("depends_name"))
+    local dep_name = name_node and vim.trim(ts_query.node_text(name_node, buf)) or nil
+    if not dep_name then
+      notify("Definition not found: @depends has no request name", vim.log.levels.WARN)
+      return
+    end
+    local req_blocks = ts_query.find_nodes_of_type(buf, "request_block")
+    for _, block in ipairs(req_blocks) do
+      local name_node2 = block:named_child(1)
+      if name_node2 and name_node2:type() == "request_name"
+          and vim.trim(ts_query.node_text(name_node2, buf)) == dep_name then
+        local sr, sc = name_node2:start()
+        vim.cmd("normal! m'")
+        vim.api.nvim_win_set_cursor(0, { sr + 1, sc })
+        return
+      end
+    end
+    notify("Definition not found: " .. dep_name, vim.log.levels.WARN)
+    return
+  end
+
   local parent = ts_query.parent_of_type(node, "request_block", "run_directive")
   if parent and parent:type() == "run_directive" then
     local import_mod = require("poste-http.http.import")

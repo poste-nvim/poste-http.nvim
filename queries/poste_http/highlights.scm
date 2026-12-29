@@ -53,9 +53,16 @@
 ; Comment
 (comment) @PosteComment
 
+; `# @depends Name` — the referenced request name reads like a request
+; name (same highlight) so the declaration is visually tied to the block
+; it names.
+(block_operator
+  (depends_name) @PosteRequestName)
+
 ; Block operators (# @graphql-schema, # @grpc-proto, # @ws-*, ...) are
 ; functional directives, not prose — style them apart from plain comments.
-; Matched by shape on the comment node: the grammar has no operator node.
+; # @depends has its own grammar node; the rest are matched by shape on
+; the comment node.
 ((comment) @PosteOperator
   (#lua-match? @PosteOperator "^#%s*@%a[%w%-]*"))
 
