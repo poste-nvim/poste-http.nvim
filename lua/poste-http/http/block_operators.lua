@@ -6,6 +6,10 @@
 --- formatting, and the HTTP pipeline stay protocol-neutral; the protocol
 --- executor picks the keys it understands (see
 --- docs/dev/multi-protocol-design.md).
+--- `# @depends Name` is the protocol-neutral exception: the dependency
+--- runner (http/request_deps.lua) consumes it directly so a block can
+--- declare a prerequisite that must finish before it runs, without
+--- referencing any of the prerequisite's response values.
 ---
 --- M.extract(lines, from_line, to_line) -> operators
 ---   operators[name] = { value, ... }

@@ -19,6 +19,7 @@ independent and release on their own.
 - **Environment variables** — JetBrains-style `env.json` with `{{var}}` substitution
 - **Assertions & scripts** — Inline `> {% ... %}` assertions, pre/post-request scripts
 - **Request chaining** — `{{RequestName.response.body.X}}` to extract values from prior responses
+- **Explicit dependencies** — `# @depends Name` runs another request first without reading its response
 - **Request orchestration** — `SCRIPT` blocks call imported requests sequentially via `client.run()`: chain tokens, loop, and assert across requests
 - **Prompt variables** — Interactive `<<var` prompts with picker/text input
 - **Completion** — HTTP methods, headers, values, env vars (blink.cmp / nvim-cmp)

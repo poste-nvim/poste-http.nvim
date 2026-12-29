@@ -959,6 +959,7 @@ M.prompt_mapping_fields = {
 -- grpc_proto_path completion once the name is complete.
 ---------------------------------------------------------------------------
 M.block_operators = {
+  { name = "depends", desc = "Run this request name first, before this request (no response needed)" },
   { name = "graphql-schema", desc = "Pin a GraphQL SDL file for schema-aware completion (path)" },
   { name = "grpc-proto", desc = "Proto file for this request (path)" },
   { name = "grpc-proto-set", desc = "Compiled descriptor set for this request (path)" },

@@ -76,6 +76,7 @@ require("poste-http").setup({
   default_view = "body", -- Initial response tab: "body" or "verbose"
   split_direction = "vertical", -- "vertical" or "horizontal"
   result_window_ratio = 0.5, -- Response share of the split, restored on resize
+  rerun_depends = true, -- Re-run `# @depends` deps on every execution (set false to use the session response cache, declared deps only)
 })
 ```
 

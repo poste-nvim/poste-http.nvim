@@ -333,6 +333,37 @@ GET https://api.example.com/step3?token={{Step 2.response.body.token}}
 - If a variable cannot be resolved (e.g., field doesn't exist), the original
   `{{...}}` placeholder is left unchanged
 
+### Explicit dependencies without a response reference
+
+A request may declare that another request must finish first **without**
+reading any of its response values, using the `# @depends` block operator:
+
+```http
+### Login
+POST https://api.example.com/login
+
+### List users
+# @depends Login
+GET https://api.example.com/users
+```
+
+Running **List users** first executes **Login** and caches its response
+(including its post-scripts), then runs the target request. Rules:
+
+- Names must match a `###` block in the same file or an `import`ed request
+  (bare `#Name` or `#alias.Name`)
+- Multiple declarations are allowed; they run in declaration order
+- Declared deps are de-duplicated against `{{Name.response.*}}` refs — a
+  block that both declares and references the same request runs it once
+- A declared dep re-executes on every run of the block that declares it,
+  so the declaration always means "run this fresh before me" (set
+  `rerun_depends = false` in `setup()` to let a cached declared dep skip
+  the re-run — `{{Name.response.*}}` refs keep their cache semantics
+  regardless)
+- A declaration matching no request logs a `WARN` and is skipped
+- Dependency chains are transitive (up to the same 10-level depth cap)
+- The declaration line is a comment; it never reaches the wire
+
 ---
 
 ## Variable Prompt (`<<name`)

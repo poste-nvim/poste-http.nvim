@@ -13,6 +13,13 @@ M.config = {
   body_preview_lines = 20,
   default_view = "body",
   timeout = 30000,
+  -- `# @depends` declares a prerequisite that must finish before a block
+  -- runs. By default a declared dep re-executes on every run of the block
+  -- that declares it, so the declaration always means "run this fresh
+  -- before me". Set this to false to let a declared dep whose response is
+  -- already cached for the session skip the re-run. Declared deps only —
+  -- `{{Name.response.*}}` refs keep the cache semantics either way.
+  rerun_depends = true,
   -- How the request block under the cursor is marked (:PosteHttpBoundary):
   -- "background" tints a full-width rectangle behind its lines, "gutter"
   -- tints only the number column of those lines and leaves the text (and

@@ -534,6 +534,12 @@ query User($id: ID!) {
   the operator name; once the name is in, its argument completes paths or
   flags depending on the operator.
 
+  `# @depends <request name>` is the one operator that is not a protocol
+  executor option: it tells the dependency runner to execute that request
+  first (with its post-scripts) before this request runs, without this
+  block referencing any of its response values. See
+  [Variables — Explicit dependencies](./variables.md#explicit-dependencies-without-a-response-reference).
+
   ```
   ### Get user
   # @graphql-schema ./schema/schema.graphql

@@ -9,6 +9,7 @@ local nested_access = require("poste-http.http.nested_access")
 local global_headers = require("poste-http.http.global_headers")
 local response_mod = require("poste-http.http.response")
 local block_boundary = require("poste-http.http.block_boundary")
+local block_operators = require("poste-http.http.block_operators")
 local _import_mod = nil
 local _cache_mod = nil
 local function get_import_mod()
@@ -34,6 +35,27 @@ local _chain_dep_set = {}
 local _chain_dep_order = {}
 
 local handle_prompt_fn = nil
+
+--- Names declared via the `# @depends Name` block operator. A block uses
+--- this to demand that another request finishes first even when it never
+--- reads that response — `{{Name.response...}}` refs already trigger the
+--- same machinery, but the declaration covers the "run first, consume
+--- nothing" case.
+local function find_declared_dep_refs(block_text)
+  local refs = {}
+  local operators = block_operators.extract(vim.split(block_text or "", "\n", { plain = true }))
+  for _, raw_name in ipairs(operators["depends"] or {}) do
+    local name = vim.trim(raw_name)
+    if name ~= "" then
+      table.insert(refs, {
+        full = "# @depends " .. raw_name,
+        request_name = name,
+        declared = true,
+      })
+    end
+  end
+  return refs
+end
 
 --- Run a dependency's post-script/assertion blocks against its response so
 --- side effects like `client.global.set(...)` populate globals the same way a
@@ -195,8 +217,8 @@ local function find_dynamic_prompt_refs(block_text)
   return refs
 end
 
-local function execute_dependent_request_async(buf, file, env_name, dep_req, dep_block_text, on_complete)
-  if request_response_cache[dep_req.name] then
+local function execute_dependent_request_async(buf, file, env_name, dep_req, dep_block_text, on_complete, force)
+  if request_response_cache[dep_req.name] and not force then
     state.log("INFO", string.format("Using cached response for '%s'", dep_req.name))
     vim.schedule(function() on_complete(request_response_cache[dep_req.name]) end)
     return
@@ -317,8 +339,7 @@ end
 
 --- Every request-response reference the block depends on.
 ---
---- Three sources feed one de-duplicated list, which is why the collection
---- lives here instead of inline in the pipeline:
+--- Four sources feed one de-duplicated list, which is why the collection
 ---   1. `{{Name.response.body}}` style refs in the block itself;
 ---   2. dynamic-prompt refs (`{{? ...}}`), keyed by request name so a block
 ---      that both reads and prompts for the same request runs it once;
@@ -326,6 +347,9 @@ end
 ---      values are substituted inline, so the referenced deps must run too
 ---      or the resolver never sees a resolved value. Keyed by the raw
 ---      `{{...}}` spelling, which is what the substitution matches.
+---   4. `# @depends Name` declarations: a block may demand another request
+---      finish first without reading its response. Declared deps carry no
+---      `{{...}}` spelling, so they de-dupe on request_name only.
 --- @param block_text string
 --- @param all_lines string[]
 --- @return table[] refs in collection order
@@ -333,6 +357,10 @@ local function collect_block_refs(block_text, all_lines)
   local refs = find_request_variable_refs(block_text)
 
   for _, dr in ipairs(find_dynamic_prompt_refs(block_text)) do
+    add_unique(refs, dr, "request_name")
+  end
+
+  for _, dr in ipairs(find_declared_dep_refs(block_text)) do
     add_unique(refs, dr, "request_name")
   end
 
@@ -373,8 +401,20 @@ local function execute_deps_for_block(opts)
   state.log("INFO", string.format("Found %d request variable reference(s) in target block (depth %d)", #refs, depth))
 
   local pending_deps = {}
+  local declared_names = {}
   for _, ref in ipairs(refs) do
-    if not request_response_cache[ref.request_name] then
+    if ref.declared then
+      declared_names[ref.request_name] = true
+    end
+    -- A declared dep re-executes even when its response is already
+    -- cached (the `rerun_depends` default, "run this fresh before me");
+    -- response-ref deps keep the cache semantics. Names are de-duplicated
+    -- per name, so `force` is computed from the name's declaration set,
+    -- not from the surviving ref entry (a block that both declares and
+    -- references the same request keeps the response-ref entry, which
+    -- would otherwise miss the forced re-run).
+    local force = declared_names[ref.request_name] and state.config.rerun_depends
+    if not request_response_cache[ref.request_name] or force then
       local already_pending = false
       for _, req in ipairs(pending_deps) do
         if req.name == ref.request_name then
@@ -385,6 +425,7 @@ local function execute_deps_for_block(opts)
       if not already_pending then
         for _, req in ipairs(requests) do
           if req.name == ref.request_name then
+            req.force = force or req.force
             table.insert(pending_deps, req)
             already_pending = true
             break
@@ -416,9 +457,19 @@ local function execute_deps_for_block(opts)
               end_line = import_end,
               block_text = table.concat(block_lines, "\n"),
               file = resolved.path,
+              force = force,
             })
           end
         end
+      end
+      if not already_pending and ref.declared then
+        -- A declared dependency with no matching block is a user error; the
+        -- response-ref path leaves the placeholder unresolved and run.lua's
+        -- pre-request gate reports it, but a `# @depends Name` carries no
+        -- placeholder to trip that gate — warn here or the declaration is
+        -- silently ignored.
+        state.log("WARN", string.format("Declared dependency '%s' not found in this file or imports, skipping",
+          ref.request_name))
       end
     end
   end
@@ -426,6 +477,12 @@ local function execute_deps_for_block(opts)
   local function substitute_and_finish()
     local resolved_block = block_text
     for _, ref in ipairs(refs) do
+      -- A `# @depends` declaration only demands the dependency run first;
+      -- there is no `{{...}}` spelling to substitute, and the resolver
+      -- would log a spurious "could not resolve" for the operator text.
+      if ref.declared then
+        goto continue
+      end
       -- Lookup uses the normalized form; the gsub pattern stays the raw
       -- `{{...}}` spelling so `.res.` shorthand refs are replaced too.
       local value = resolve_request_variable(ref.norm or ref.full:sub(3, -3), request_response_cache)
@@ -438,6 +495,7 @@ local function execute_deps_for_block(opts)
       else
         state.log("WARN", string.format("Could not resolve variable: %s", ref.full))
       end
+    ::continue::
     end
     -- Splice the whole resolved block back instead of mapping it onto the
     -- ORIGINAL block height: a replacement value can itself contain newlines
@@ -449,11 +507,13 @@ local function execute_deps_for_block(opts)
       local line = all_lines[i]
       if i <= file_var_end then
         for _, ref in ipairs(refs) do
+          if ref.declared then goto skip_file_ref end
           local value = resolve_request_variable(ref.norm or ref.full:sub(3, -3), request_response_cache)
           if value ~= nil then
             line = line:gsub(vim.pesc(ref.full),
               function() return util.value_to_http_string(value) end)
           end
+          ::skip_file_ref::
         end
       end
       table.insert(result_lines, line)
@@ -533,7 +593,7 @@ local function execute_deps_for_block(opts)
               state.log("WARN", string.format("Dependency '%s' failed to execute", dep_req.name))
             end
             execute_next_dep()
-          end)
+          end, dep_req.force)
         end)
       else
         execute_dependent_request_async(buf, dep_file, env_name, dep_req, dep_block_text, function(response)
@@ -543,7 +603,7 @@ local function execute_deps_for_block(opts)
             state.log("WARN", string.format("Dependency '%s' failed to execute", dep_req.name))
           end
           execute_next_dep()
-        end)
+        end, dep_req.force)
       end
     end
 
@@ -648,6 +708,7 @@ end
 
 M.find_request_variable_refs = find_request_variable_refs
 M.find_dynamic_prompt_refs = find_dynamic_prompt_refs
+M.find_declared_dep_refs = find_declared_dep_refs
 M.execute_dependent_request_async = execute_dependent_request_async
 M.run_dep_post_scripts = run_dep_post_scripts
 
