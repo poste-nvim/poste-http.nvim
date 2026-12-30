@@ -136,7 +136,9 @@ function M.setup(opts)
   _originals.vim_loop = vim.loop
   _originals.vim_cmd = vim.cmd
   _originals.vim_schedule = vim.schedule
-  _originals.vim_keymap = vim.keymap
+  -- Shallow copy: setup() replaces vim.keymap.set on this table, so holding
+  -- the original reference restored a table whose setter was still mocked.
+  _originals.vim_keymap = vim.tbl_extend("force", {}, vim.keymap)
   _originals.vim_bo = vim.bo
   _originals.vim_wo = vim.wo
   _originals.vim_o = vim.o

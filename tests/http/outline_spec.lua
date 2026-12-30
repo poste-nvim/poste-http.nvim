@@ -108,3 +108,45 @@ describe("outline tree-sitter path with a focused float", function()
     assert.is_false(lines[1] == "  -", "outline row must not collapse to bare dashes")
   end)
 end)
+
+describe("outline <CR> jump", function()
+  it("closes the outline float after jumping to the selected request", function()
+    local buf = vim.api.nvim_create_buf(true, false)
+    vim.api.nvim_buf_set_name(buf, vim.fn.tempname() .. ".http")
+    vim.api.nvim_buf_set_lines(buf, 0, -1, false, {
+      "### Get users",
+      "GET /api/users",
+      "",
+      "### Create user",
+      "POST /api/users",
+    })
+    vim.bo[buf].filetype = "poste_http"
+    vim.api.nvim_set_current_buf(buf)
+
+    local outline = require("poste-http.http.outline")
+    outline.open()
+    local out_win
+    for _, win in ipairs(vim.api.nvim_list_wins()) do
+      if vim.api.nvim_buf_get_name(vim.api.nvim_win_get_buf(win)) == "poste://outline" then
+        out_win = win
+      end
+    end
+    assert.is_not_nil(out_win, "outline float should be open")
+
+    vim.api.nvim_win_set_cursor(out_win, { 2, 0 })
+    vim.api.nvim_set_current_win(out_win)
+    local cr_map
+    for _, map in ipairs(vim.api.nvim_buf_get_keymap(vim.api.nvim_win_get_buf(out_win), "n")) do
+      if map.lhs == "<CR>" or map.lhsraw == "\r" then cr_map = map break end
+    end
+    assert.is_not_nil(cr_map, "<CR> mapping should exist in outline buffer")
+    cr_map.callback()
+
+    assert.is_false(vim.api.nvim_win_is_valid(out_win), "outline float should close after <CR>")
+    assert.equals(buf, vim.api.nvim_get_current_buf(), "source buffer should be focused")
+    local cursor = vim.api.nvim_win_get_cursor(0)
+    assert.equals(4, cursor[1], "cursor should land on the selected request's ### line")
+
+    pcall(vim.api.nvim_buf_delete, buf, { force = true })
+  end)
+end)

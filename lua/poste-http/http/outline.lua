@@ -384,6 +384,7 @@ local function jump_to_request()
     vim.api.nvim_win_set_cursor(active.src_win, { item.line, 0 })
     vim.cmd("normal! zz")
   end
+  M.close()
 end
 
 -----------------------------------------------------------------------------
