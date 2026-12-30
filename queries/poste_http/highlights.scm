@@ -56,6 +56,7 @@
 ; `# @depends Name` — the referenced request name reads like a request
 ; name (same highlight) so the declaration is visually tied to the block
 ; it names.
+(block_operator) @PosteOperator
 (block_operator
   (depends_name) @PosteRequestName)
 
