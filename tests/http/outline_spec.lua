@@ -69,3 +69,42 @@ describe("outline", function()
     assert.matches("Get users", lines[1])
   end)
 end)
+
+describe("outline tree-sitter path with a focused float", function()
+  it("reads source buffer text even after the float takes focus", function()
+    -- Harness's nvim_open_win stub does not switch the current buffer; this
+    -- spec uses real Neovim windows so float.open's focus=true actually
+    -- makes buf 0 the empty outline buffer during render(). node_text
+    -- without an explicit buf then read from it and rows collapsed to "  -".
+    local orig_ts = state.config.use_treesitter
+    state.config.use_treesitter = true
+    local buf = vim.api.nvim_create_buf(true, false)
+    vim.api.nvim_buf_set_name(buf, vim.fn.tempname() .. ".http")
+    vim.api.nvim_buf_set_lines(buf, 0, -1, false, {
+      "### Get users",
+      "GET /api/users",
+    })
+    vim.bo[buf].filetype = "poste_http"
+    vim.api.nvim_set_current_buf(buf)
+
+    local outline = require("poste-http.http.outline")
+    outline.open()
+    local out_buf
+    for _, win in ipairs(vim.api.nvim_list_wins()) do
+      local candidate = vim.api.nvim_win_get_buf(win)
+      if candidate ~= buf and vim.api.nvim_buf_get_name(candidate) == "poste://outline" then
+        out_buf = candidate
+      end
+    end
+    local lines = out_buf and vim.api.nvim_buf_get_lines(out_buf, 0, -1, false) or {}
+
+    outline.close()
+    vim.api.nvim_buf_delete(buf, { force = true })
+    state.config.use_treesitter = orig_ts
+
+    assert.equals(1, #lines)
+    assert.matches("GET %s+/api/users", lines[1])
+    assert.matches("Get users", lines[1])
+    assert.is_false(lines[1] == "  -", "outline row must not collapse to bare dashes")
+  end)
+end)

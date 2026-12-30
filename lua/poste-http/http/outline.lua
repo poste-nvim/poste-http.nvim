@@ -113,8 +113,8 @@ local function ts_collect_file_scope_vars(buf)
     local name_node = nil
     local name, val = "", ""
     for _, cap in ipairs(match.captures) do
-      if cap.name == "name" then name_node = cap.node; name = ts_query.node_text(cap.node) end
-      if cap.name == "val" then val = ts_query.node_text(cap.node) end
+      if cap.name == "name" then name_node = cap.node; name = ts_query.node_text(cap.node, buf) end
+      if cap.name == "val" then val = ts_query.node_text(cap.node, buf) end
     end
     if name_node then
       local sr = name_node:start()
@@ -147,7 +147,7 @@ local function ts_collect_items(buf)
     end
     if name_node then
       local sr = name_node:start()
-      local name = vim.trim(ts_query.node_text(name_node))
+      local name = vim.trim(ts_query.node_text(name_node, buf))
 
       local method = "--"
       local url_path = nil
@@ -162,7 +162,7 @@ local function ts_collect_items(buf)
         if #run_nodes > 0 then
           local run_node = run_nodes[1].captures[1].node
           local target_child = run_node:child_by_field_name("target")
-          local target = target_child and ts_query.node_text(target_child) or ""
+          local target = target_child and ts_query.node_text(target_child, buf) or ""
           method = "RUN"
           url_path = target
         else
@@ -175,10 +175,10 @@ local function ts_collect_items(buf)
             local line_node = ln.captures[1].node
             local method_node = line_node:named_child(0)
             if method_node then
-              method = ts_query.node_text(method_node):upper()
+              method = ts_query.node_text(method_node, buf):upper()
               local url_node = line_node:named_child(1)
               if url_node then
-                local url = ts_query.node_text(url_node)
+                local url = ts_query.node_text(url_node, buf)
                 url_path = url:match("://[^/]*(.*)")
                   or url:match("}}(.*)")
                   or url:match("^(/.*)")
